@@ -14,6 +14,11 @@ import android.view.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private val actions by lazy { PhoneActions(this) { message ->
+        status.text = message
+        if (message.startsWith("Permission denied")) settings.visibility = View.VISIBLE
+    } }
+    private lateinit var commands: Switch
     private val prefs by lazy { getPreferences(MODE_PRIVATE) }
     private var tamil = false
     private var engine: SpeechRecognizer? = null
@@ -100,6 +105,17 @@ class MainActivity : Activity() {
         }
         settings.visibility = View.GONE
         root.addView(settings)
+        commands = Switch(this).apply {
+            text = "Run voice commands   "
+            isChecked = prefs.getBoolean("commands",true)
+            minHeight = dp(48)
+            setOnCheckedChangeListener { _, enabled ->
+                actions.reset()
+                prefs.edit().putBoolean("commands",enabled).apply()
+                status.text = if (enabled) "Ready for a command" else "Transcription only"
+            }
+        }
+        root.addView(commands)
         val panel = column().apply {
             background = shape(card)
             setPadding(dp(18),dp(12),dp(18),dp(12))
@@ -110,10 +126,24 @@ class MainActivity : Activity() {
             setHintTextColor(Color.parseColor(muted))
         }
         panel.addView(transcript,-1,-2)
-        clear = action("Clear") { transcript.text = ""; clear.isEnabled = false }
+        clear = action("Clear") { actions.reset(); status.text = "Tap the mic to speak"; transcript.text = ""; clear.isEnabled = false }
         panel.addView(clear)
         root.addView(panel,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
-        root.addView(label("Transcription only • No commands run",14,mint))
+        root.addView(action("Voice commands  •  Examples") {
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Tap the mic, then say")
+                .setMessage(listOf(
+                    "Open YouTube  ·  Open WhatsApp", "Open camera  ·  Open contacts",
+                    "Volume up  ·  Decrease volume", "Turn on flashlight  ·  Torch off",
+                    "Set alarm for 6:30 AM", "Find Ravi  ·  Call Amma",
+                    "யூடியூப் திற  ·  கேமரா திற", "சத்தம் கூட்டு  ·  சத்தம் குறை",
+                    "டார்ச் ஆன்  ·  டார்ச் ஆஃப்", "காலை 7 மணிக்கு அலாரம் வை",
+                    "அம்மா தேடு  ·  அம்மா கால் பண்ணு",
+                    "Check the number in Phone and tap Call yourself. Review alarms in Clock."
+                ).joinToString("\n\n"))
+                .setPositiveButton("Got it",null).show()
+        }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(12) })
+        root.addView(label("Calls open the dialer for confirmation.",14,mint))
         root.addView(label("Your speech service may process audio online. This app saves no recordings or transcripts.",13,muted))
         choose(tamil)
     }
@@ -127,11 +157,12 @@ class MainActivity : Activity() {
             b.setTextColor(Color.parseColor(if (selected) ink else muted))
             b.isSelected = selected
         }
-        transcript.hint = if (tamil) "இன்று ஒரு நல்ல நாள்" else "Try saying “Today is a good day”"
+        transcript.hint = if (tamil) "யூடியூப் திற" else "Try saying “Open YouTube”"
         finishSession(if (tamil) "பேச மைக்கைத் தொடவும்" else "Tap the mic to speak")
     }
 
     private fun requestSpeech() {
+        actions.reset()
         settings.visibility = View.GONE
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
@@ -140,6 +171,10 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code,names,grants)
+        if (code == 2) {
+            actions.permissionResult(grants.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+            return
+        }
         if (code != 1) return
         if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
             if (hasWindowFocus()) listen() else pendingStart = true
@@ -171,6 +206,7 @@ class MainActivity : Activity() {
         finishingSpeech = false
         mic.background = shape(mint,100)
         mic.contentDescription = "Start listening"
+        commands.isEnabled = true
         english.isEnabled = true
         tamilButton.isEnabled = true
         clear.isEnabled = transcript.text.isNotEmpty()
@@ -186,6 +222,7 @@ class MainActivity : Activity() {
         try {
             val session = SpeechRecognizer.createSpeechRecognizer(this)
             engine = session
+            commands.isEnabled = false
             english.isEnabled = false
             tamilButton.isEnabled = false
             clear.isEnabled = false
@@ -208,8 +245,11 @@ class MainActivity : Activity() {
                 }
                 override fun onPartialResults(result: Bundle?) { if (engine === session) show(result) }
                 override fun onResults(result: Bundle?) {
-                    if (engine === session)
-                        finishSession(if (show(result)) "Tap to speak again" else "No final result. Try again.")
+                    if (engine !== session) return
+                    val finalText = show(result)
+                    finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
+                    if (finalText && commands.isChecked && hasWindowFocus())
+                        actions.run(Commands.parse(transcript.text.toString()))
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
@@ -233,6 +273,11 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
             })
         } catch (_: RuntimeException) { finishSession("Speech service unavailable. Try again.") }
+    }
+
+    override fun onStop() {
+        actions.reset()
+        super.onStop()
     }
 
     override fun onPause() {

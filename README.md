@@ -1,24 +1,39 @@
-# MySuccess Voice · Phase 1
+# MySuccess Voice · Phase 2
 
-Android 8.0+ (API 26), Kotlin, Android platform views. The launcher is MySuccess Voice.
+Android 8+ • Kotlin • Android SDK 35 • version 0.2
 
-## Try it
-With a speech recognition service enabled, choose English (India) or Tamil (India). Tap the microphone and grant access while using the app. Wait for Listening, speak a short sentence and pause. Tap to stop early, or tap again during processing to cancel. The device's recognizer determines language support, spelling and whether partial results are available. Mixed-language speech is experimental.
+Choose English (India) or Tamil (India), tap the microphone and speak one command. Wait for recognition to finish or tap to stop. During processing tap again to cancel. “Hey Success” is optional after tapping. There is no background wake word. Turn off **Run voice commands** to use the original transcription mode.
 
-Only the language selection is saved. A new listening session replaces the previous text. Rotation or closing the activity can clear the transcript. The app requests only RECORD_AUDIO. The system speech provider may transmit audio for recognition. No calls, messages, email, wake word or AI actions are enabled.
+| Action | English | Tamil or mixed speech |
+| --- | --- | --- |
+| Launch an app | Open YouTube / Open WhatsApp | யூடியூப் திற / வாட்ஸ்அப் ஓபன் பண்ணு |
+| Camera | Open camera | கேமரா திற |
+| Media volume | Increase volume / Volume down | சத்தம் கூட்டு / சத்தம் குறை |
+| Flashlight | Turn on flashlight / Torch off | டார்ச் ஆன் / டார்ச் ஆஃப் |
+| Alarm | Set alarm for 6:30 AM | காலை 7 மணிக்கு அலாரம் வை |
+| Contacts | Open contacts / Find Ravi | தொடர்புகள் திற / ரவி தேடு |
+| Phone | Call Amma | அம்மா கால் பண்ணு |
 
-## Build on Windows
-Open this folder in Android Studio with JDK 17 or 21 and Android SDK Platform 35. Allow Gradle to sync. Use Run with an Android device, or run the following in PowerShell from the project folder with JAVA_HOME and ANDROID_HOME configured.
+Only final results are matched against local rules. Use AM/PM for 12-hour times. Check the requested alarm in Clock, where behavior depends on the installed app. Media volume changes by one step. WhatsApp Business is a fallback. Search uses the phone's contact filter and shows up to 20 phone numbers. Use the saved spelling or a shorter name if Tamil and English transliterations differ. Select the intended number and confirm in the phone dialer. The app never directly places calls.
+
+## Privacy and permissions
+
+- Microphone for speech. The device recognition service may use online processing. Offline support and mixed-language accuracy depend on the device.
+- Camera permission for the flashlight and camera commands. Contacts permission for searching by name. Both are requested on demand. You can decline them and continue using other features.
+- Android also grants audio settings and alarm permissions at installation. No call log, SMS or direct calling permission is requested.
+- The app stores only language and command-mode preferences. Contact results and speech text are held in memory. This build has no email access or remote AI service.
+
+## Build and test
+
+Open the root in Android Studio using JDK 17 or 21 with SDK 35. Sync and run, or use Windows PowerShell with JAVA_HOME and ANDROID_HOME set.
 
     .\gradlew.bat :app:assembleDebug
 
-Output is app/build/outputs/apk/debug/app-debug.apk. The supplied preview was compiled with Kotlin 2.1.10 and Android SDK build tools 35 directly and signed with a temporary test certificate. Keep a stable signing key for future builds. A differently signed build requires uninstalling the preview first, which resets preferences.
+The debug APK is under app/build/outputs/apk/debug/. Local builds use your own signing key and may require uninstalling the preview. Keep signing keys private.
 
-## Phone test checklist
-- Deny microphone permission. Verify the app shows the settings shortcut. Allow permission and retry.
-- English: say “Today is a good day”. Check the final text, then Clear.
-- Tamil: say “இன்று ஒரு நல்ல நாள்”. Check the transcription and reopen to check language preference.
-- Stay silent, then try again. Verify that errors allow another attempt.
-- Press Home while listening. Verify capture stops and returning does not silently restart it.
-- Test with Wi-Fi and mobile data off. Record whether the installed provider supports offline recognition.
-- Say “Call Amma”. Verify the app only transcribes the words.
+Run the standalone parser checks with Kotlin 2.1 and JDK 17+ from the repository root.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/Commands.kt tests/CommandChecks.kt -include-runtime -d checks.jar
+    java -jar checks.jar
+
+On a phone, try each command above. Verify permission denial, missing apps, multiple contact matches and an ambiguous alarm time. Test “Open YouTube” with commands off, then on. Press Home while listening and verify the app stops listening. Confirm that the dialer waits for a tap. Delete any test alarm afterward.
