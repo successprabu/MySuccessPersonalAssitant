@@ -1,8 +1,42 @@
-# MySuccess PA · Phases 11–13
+# MySuccess PA · Phase 14
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.0
+Android 8+ • Kotlin • Android SDK 35 • version 2.1
 
-Install **MySuccess PA** over the signed Phase 10 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed 2.0 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Phase 14 · Natural language commands
+
+Select **Phone commands** with Commands enabled. Existing rules run first. The time, date, battery and notification examples below work without an AI server. Your Android speech recognizer may still need a network connection.
+
+| Try saying | Result |
+| --- | --- |
+| I want to speak with Alex | Use the existing contact lookup and direct call preference. |
+| Time and battery level | Hear both in one response. |
+| Check WhatsApp for urgent messages | Count captured new previews and list up to five with keyword matches first. |
+| Read the first one | Read from that list even if newer notifications arrived. |
+| Read next | Move forward in that same list. |
+| Reply saying I will call after lunch | Open an editable draft for the selected active notification. Review the recipient and tap Send. |
+
+Enable Messages previews, notification access, Speak and an offline voice before testing readout. For hands-free conversation enable follow-ups when starting the session. Urgency is a keyword estimate. The assistant stays in the foreground for priority reviews because switching to WhatsApp may dismiss alerts. The list expires after two minutes. Missing or changed notifications cannot be selected. Asking for a missing item clears the prior selection. Opening another batch or clearing the conversation resets the context.
+
+### Optional laptop interpretation
+
+1. On the laptop, run Ollama with the local gemma3:4b model installed. Connect the authorized phone and run `adb -d reverse tcp:11434 tcp:11434` in PowerShell.
+2. In **Setup → AI commands • Laptop**, review the notice and enable. Stay in **Phone commands**. The separate Laptop and Cloud chat modes are for conversation.
+3. Try “Could you ring Alex for me?” or “I feel like watching travel documentaries on YouTube”. Try the same phrases with Type / edit to isolate speech recognition.
+4. Review a proposed action. Say yes or no if prompted, or use the on-screen dialog when speech confirmation is unavailable. Proposals expire after 30 seconds. Existing exact local calls still follow your direct calling preference. Switch off direct calls for initial testing.
+
+When enabled, eligible unfamiliar requests including personal text can go to your laptop. The request includes the current input, instructions and action schema. No contacts, preview list, prior turns or cloud credentials are attached. Sensitive input filtering is best effort. Disable the setting if you do not want transcripts shared with your laptop. No cloud failover.
+
+The laptop can suggest a contact lookup for calling, app launch, YouTube search, WhatsApp or SMS review, a draft or a reply. The app checks the structure and requires action values to appear in the original request. AI cannot send messages directly. Only time, date and battery answers may be combined. Unsupported plans and unavailable connections do not execute actions.
+
+### Local regression test
+
+Run with port 11434 free on a development machine. The test starts a temporary mock server.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
+    java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
+    python3 tools/verify_release.py MySuccess-PA-2.1.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -27,7 +61,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.0.apk
+    python3 tools/verify_release.py MySuccess-PA-2.1.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -69,7 +103,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.0.apk
+    python3 tools/verify_release.py MySuccess-PA-2.1.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -83,7 +117,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.0.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.1.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

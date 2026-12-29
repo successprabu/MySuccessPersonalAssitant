@@ -22,7 +22,7 @@ class MainActivity : Activity() {
         if (status.text == "Starting offline listener…") status.text = "Wait for Say Hey Success"
     }
     fun wakeStopped(reason: String?) {
-        if (confirming && engine!=null) finishSession("Call cancelled")
+        if (confirming && engine!=null) finishSession("Action cancelled")
         dropPrompt()
         hands.stopped(reason)
     }
@@ -68,7 +68,7 @@ class MainActivity : Activity() {
 
     private lateinit var stage: VoiceStage
     private val assistant by lazy {
-        AssistantActions(this,messages,{ tts },{ spoken.isChecked }) {
+        AssistantActions(this,messages,{ tts },{ spoken.isChecked },{ hands.spokenReply() }) {
             answer(it,false)
             clear.isEnabled = true
         }
@@ -244,12 +244,6 @@ class MainActivity : Activity() {
     }
 
     fun askContact(rows: List<Pair<String,String>>, select: (Int) -> Unit): Boolean {
-        if (!hasWindowFocus() || !spoken.isChecked || !commands.isChecked || mode!=Mode.PHONE ||
-            checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) return false
-        val speaker = tts ?: return false
-        val voice = speaker.voices?.firstOrNull { it.locale.language == (if (tamil) "ta" else "en") &&
-            !it.isNetworkConnectionRequired } ?: return false
-        if (speaker.setVoice(voice)!=0) return false
         val options = rows.mapIndexed { index, (name,n) ->
             val ending = n.filter(Char::isDigit).takeLast(4).toList().joinToString(" ")
             if (rows.size == 1) name else "${index+1}. $name, $ending"
@@ -257,18 +251,28 @@ class MainActivity : Activity() {
         val prompt = if (rows.size==1) {
             if (tamil) "$options அழைக்கவா? ஆம் அல்லது இல்லை." else "Did you mean $options? Say yes or no."
         } else if (tamil) "$options. எண்ணைச் சொல்லுங்கள்." else "$options. Say the number, or cancel."
+        return askChoice(prompt,rows.size,select=select)
+    }
+
+    private fun askChoice(prompt: String, count: Int, explicitYes: Boolean = false, select: (Int) -> Unit): Boolean {
+        if (!hasWindowFocus() || !spoken.isChecked || !commands.isChecked || mode!=Mode.PHONE ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) return false
+        val speaker = tts ?: return false
+        val voice = speaker.voices?.firstOrNull { it.locale.language == (if (tamil) "ta" else "en") &&
+            !it.isNetworkConnectionRequired } ?: return false
+        if (speaker.setVoice(voice)!=0) return false
         answer(prompt,false)
         val turn = ++promptId
         confirmation = { response ->
-            val i = ContactMatch.selection(response,rows.size)
-            if (i == null) status.text = "Call cancelled" else select(i)
+            val i = if (explicitYes && !IntentPlanner.approves(response)) null else ContactMatch.selection(response,count)
+            if (i == null) status.text = "Action cancelled" else select(i)
         }
         hands.reset()
         val id = "contact-$turn"
         speaker.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
             override fun onStart(key: String?) {}
             override fun onError(key: String?) {
-                if (key==id) runOnUiThread { if (promptId==turn) { dropPrompt(); hands.reset(); status.text="Speech failed. Call cancelled." } }
+                if (key==id) runOnUiThread { if (promptId==turn) { dropPrompt(); hands.reset(); status.text="Speech failed. Action cancelled." } }
             }
             override fun onDone(key: String?) {
                 if (key!=id) return
@@ -293,11 +297,86 @@ class MainActivity : Activity() {
         mic.postDelayed({
             if (turn==promptId) {
                 dropPrompt()
-                if (engine!=null) finishSession("Call cancelled")
+                if (engine!=null) finishSession("Action cancelled")
                 hands.reset()
             }
         },30000)
         return true
+    }
+
+    private fun facts(steps: List<Step>) {
+        val now = java.util.Date()
+        val language = Locale.forLanguageTag(if (tamil) "ta-IN" else "en-IN")
+        answer(steps.joinToString(". ") {
+            when (it.skill) {
+                Skill.TIME -> java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT,language).format(now)
+                Skill.DATE -> java.text.DateFormat.getDateInstance(java.text.DateFormat.FULL,language).format(now)
+                Skill.BATTERY -> {
+                    val n=getSystemService(android.os.BatteryManager::class.java)
+                        .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    if (tamil) "பேட்டரி $n சதவீதம்" else "Battery $n percent"
+                }
+                else -> error("Unsupported fact")
+            }
+        })
+    }
+
+    private fun plan(input: String) {
+        stopReply()
+        val current=ChatRequest()
+        request=current
+        status.text="Checking with laptop… Tap mic to cancel"
+        Thread {
+            val result=runCatching {
+                val raw=current.send(Mode.USB,IntentPlanner.payload(input),"")
+                IntentPlanner.parse(input,raw)
+            }
+            runOnUiThread {
+                if (current!==request || isDestroyed || isFinishing) return@runOnUiThread
+                request=null
+                if (!canReview() || !hasWindowFocus()) return@runOnUiThread
+                status.text="Phone commands"
+                val steps=result.getOrNull()
+                if (steps==null) {
+                    answer(if (result.isFailure) "Check your USB connection, adb reverse and gemma3:4b on the laptop."
+                        else "I couldn't identify a supported action. Please rephrase.")
+                    return@runOnUiThread
+                }
+                if (steps.all { it.skill in IntentPlanner.facts }) facts(steps)
+                else review(steps.single())
+            }
+        }.start()
+    }
+
+    private fun canReview() = mode==Mode.PHONE && commands.isChecked && prefs.getBoolean("intentAI",false) &&
+        !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
+
+    private fun review(step: Step) {
+        val deadline=android.os.SystemClock.elapsedRealtime()+30000
+        fun approve() {
+            if (!canReview() || android.os.SystemClock.elapsedRealtime()>=deadline) {
+                status.text="Suggestion expired"
+                return
+            }
+            val value=step.value
+            when(step.skill) {
+                Skill.CALL -> actions.run(Command.Person(value,true),allowDirect=true)
+                Skill.APP -> assistant.run(Request.Launch(value))
+                Skill.VIDEO -> assistant.run(Request.Video(value,false))
+                Skill.WA,Skill.SMS -> assistant.priority(if (step.skill==Skill.WA) InboxView.WHATSAPP else InboxView.SMS)
+                Skill.WA_DRAFT,Skill.SMS_DRAFT -> assistant.run(Request.Compose(step.skill==Skill.SMS_DRAFT,value))
+                Skill.REPLY -> assistant.reply(value)
+                else -> return
+            }
+        }
+        val prompt=step.label + if (tamil) ". தொடரவா? ஆம் அல்லது இல்லை." else ". Proceed? Say yes or no."
+        if (askChoice(prompt,1,explicitYes=true) { approve() }) return
+        val dialog=android.app.AlertDialog.Builder(this).setTitle("Review laptop suggestion")
+            .setMessage(step.label).setNegativeButton("Cancel",null)
+            .setPositiveButton("Continue") { _,_ -> approve() }.create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        editor=dialog
+        dialog.show()
     }
 
     private fun respond(text: String, alternatives: List<String> = emptyList()) {
@@ -305,6 +384,9 @@ class MainActivity : Activity() {
         if (personal.handle(text)) return
         if (mode == Mode.PHONE) {
             val phrase = NaturalLanguage.normalize(text)
+            IntentPlanner.localFacts(phrase)?.let { facts(it); return }
+            IntentPlanner.ordinal(phrase)?.let { assistant.choose(it); return }
+            IntentPlanner.priority(phrase)?.let { assistant.priority(it); return }
             OfficeRules.task(phrase)?.let { mail.handle(it); return }
             if (calls.handle(phrase)) return
             AssistantRules.parse(text)?.let { assistant.run(it); return }
@@ -324,7 +406,11 @@ class MainActivity : Activity() {
                 }
                 else -> null
             }
-            if (local != null) answer(local) else actions.run(Commands.parse(phrase),allowDirect = true, alternatives = alternatives)
+            if (local != null) return answer(local)
+            val command = Commands.parse(phrase)
+            if (command is Command.Hint && command.message.startsWith("Command not recognized") &&
+                prefs.getBoolean("intentAI",false) && IntentPlanner.eligible(text)) plan(text)
+            else actions.run(command,allowDirect = true, alternatives = alternatives)
             return
         }
         runChat(text,chat.payload(model,text,tamil),false)
@@ -422,6 +508,26 @@ class MainActivity : Activity() {
         }
         move(toggles,preferences)
         move(directSwitch,preferences)
+        preferences.addView(Switch(this).apply {
+            text="AI commands • Laptop"
+            minHeight=dp(54)
+            isChecked=prefs.getBoolean("intentAI",false)
+            setOnClickListener {
+                stopReply()
+                prefs.edit().putBoolean("intentAI",false).apply()
+                if (isChecked) {
+                    isChecked=false
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Use laptop for unfamiliar commands?")
+                        .setMessage("In Phone commands, unrecognized voice transcripts and typed requests may go to gemma3:4b on your laptop over USB. They can contain names and private text. Contact lists and message previews are not attached. Review each proposed action. No cloud fallback.")
+                        .setNegativeButton("Cancel",null)
+                        .setPositiveButton("Enable") { _,_ ->
+                            prefs.edit().putBoolean("intentAI",true).apply()
+                            isChecked=true
+                        }.show()
+                }
+            }
+        },-1,-2)
+        preferences.addView(label("Try “Time and battery level” or “Check WhatsApp for urgent messages”.",14,muted))
         move(tools,inbox)
         move(personalTools,inbox)
         while (root.indexOfChild(panel)+1 < root.childCount) {

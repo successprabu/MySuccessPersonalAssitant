@@ -10,7 +10,7 @@ import android.view.WindowManager
 
 class AssistantActions(private val host: Activity, private val messages: Messages,
                        private val speech: () -> TextToSpeech?, private val speak: () -> Boolean,
-                       private val show: (String) -> Unit) {
+                       private val follow: () -> Unit, private val show: (String) -> Unit) {
     private var generation = 0
     private var last: java.lang.ref.WeakReference<Preview>? = null
     private fun unlocked() = !host.getSystemService(KeyguardManager::class.java).isDeviceLocked
@@ -18,7 +18,50 @@ class AssistantActions(private val host: Activity, private val messages: Message
         generation++
         speech()?.setOnUtteranceProgressListener(null)
     }
-    fun clear() { cancel(); last = null }
+    private var batchRefs = emptyList<java.lang.ref.WeakReference<Preview>>()
+    private var position = -1
+    private var expires = 0L
+    private fun remember(rows: List<Preview>) {
+        batchRefs = rows.map { java.lang.ref.WeakReference(it) }
+        position = -1
+        last = null
+        expires = android.os.SystemClock.elapsedRealtime()+120000
+    }
+    fun clear() { cancel(); remember(emptyList()) }
+    fun priority(view: InboxView) {
+        if (!unlocked()) return
+        cancel()
+        remember(emptyList())
+        if (!CallListener.connected || !MessageFeed.prefs(host).getBoolean("enabled",false)) return messages.show(view)
+        val all = MessageFeed.rows(view).filterNot { it.reviewed }
+        val urgent = all.filter { it.important }
+        val items = (urgent + all.filterNot { it.important }).take(5)
+        remember(items)
+        val intro = "You have ${all.size} new previews. ${urgent.size} flagged by priority keywords."
+        val summary = items.mapIndexed { i,p -> "${i+1}. ${p.title}" + if (p.important) " • priority" else "" }
+            .joinToString("\n")
+        val hint = if (items.isEmpty()) "" else " Say read the first one."
+        show("$intro$hint\n$summary")
+        narrate("$intro$hint",emptyList(),Request.Inbox(view,false,false))
+    }
+    fun choose(index: Int) {
+        if (!unlocked()) return
+        cancel()
+        last=null
+        val i = IntentPlanner.resolveIndex(index,position,batchRefs.size)
+        val item = batchRefs.getOrNull(i)?.get()
+        if (android.os.SystemClock.elapsedRealtime()>=expires || item==null || !MessageFeed.current(item) || !CallListener.connected)
+            return show("That preview is missing or expired. Check your messages again.")
+        position=i
+        read(listOf(item),Request.Inbox(InboxView.ALL,false,false))
+    }
+    fun reply(text: String) {
+        if (!unlocked()) return
+        val item = last?.get()
+        if (item==null || android.os.SystemClock.elapsedRealtime()>=expires || !MessageFeed.current(item))
+            return show("Read a current preview before replying.")
+        messages.compose(item,initial=text)
+    }
     private fun launch(intent: Intent?) = intent != null && runCatching { host.startActivity(intent) }.isSuccess
     private fun openPackage(pkg: String) = launch(host.packageManager.getLaunchIntentForPackage(pkg))
     private fun whatsapp() {
@@ -83,9 +126,14 @@ class AssistantActions(private val host: Activity, private val messages: Message
                 val rows = MessageFeed.rows(view)
                 if (cmd is Request.Inbox) {
                     val batch = if (cmd.latest) rows.take(1) else rows.filterNot { it.reviewed }.take(5)
+                    remember(batch)
+                    position=0
                     if (batch.isEmpty()) return show("No matching new previews. Try a fresh WhatsApp or SMS notification.")
                     return read(batch,cmd)
                 }
+                if (cmd is Request.Reply && cmd.view==InboxView.ALL) return reply(cmd.text)
+                if (last==null && cmd is Request.Forward) return show("Select a preview to forward first.")
+                if (last!=null && android.os.SystemClock.elapsedRealtime()>=expires && cmd is Request.Forward) return show("Read a current message first.")
                 val item = if (cmd is Request.Reply && cmd.view != InboxView.ALL) rows.firstOrNull()
                     else if (last != null) last?.get() else rows.firstOrNull()
                 if (item == null || !MessageFeed.current(item)) return show("Read a current message first.")
@@ -100,6 +148,9 @@ class AssistantActions(private val host: Activity, private val messages: Message
         val text = batch.joinToString("\n\n") { it.title + ". " + it.body.take(550) +
             if (it.body.length>550) "… Open conversation for the rest." else "" }
         show(text)
+        narrate(text,batch,cmd)
+    }
+    private fun narrate(text: String,batch: List<Preview>,cmd: Request.Inbox) {
         if (!speak()) return
         val engine = speech() ?: return
         val lang = if (text.any { it in '\u0B80'..'\u0BFF' }) "ta" else "en"
@@ -126,5 +177,6 @@ class AssistantActions(private val host: Activity, private val messages: Message
         })
         if (engine.speak(text,TextToSpeech.QUEUE_FLUSH,null,id) != TextToSpeech.SUCCESS)
             show("Could not start speech.\n\n$text")
+        else if (!cmd.open) follow()
     }
 }
