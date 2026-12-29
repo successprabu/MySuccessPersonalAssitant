@@ -1,6 +1,7 @@
 package com.mysuccessai.voice
 
 import android.Manifest
+import java.util.Locale
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,6 +20,154 @@ class MainActivity : Activity() {
         if (message.startsWith("Permission denied")) settings.visibility = View.VISIBLE
     } }
     private lateinit var commands: Switch
+    private var tts: android.speech.tts.TextToSpeech? = null
+    private var speechReady = false
+    private lateinit var spoken: Switch
+    private lateinit var modeButton: Button
+    private lateinit var reply: TextView
+    private var mode = Mode.PHONE
+    private var model = ""
+    private var key = ""
+    private val chat = Conversation()
+    private var request: ChatRequest? = null
+
+    private fun stopReply() {
+        tts?.stop()
+        request?.cancel()
+        request = null
+    }
+
+    private fun clearChat() {
+        stopReply()
+        chat.clear()
+        transcript.text = ""
+        reply.text = ""
+        reply.visibility = View.GONE
+        clear.isEnabled = false
+    }
+
+    private fun answer(text: String, read: Boolean = true) {
+        reply.text = text
+        reply.visibility = View.VISIBLE
+        if (!read || !spoken.isChecked) return
+        val speaker = tts ?: return
+        val lang = Locale.forLanguageTag(if (tamil) "ta-IN" else "en-IN")
+        if (!speechReady || speaker.setLanguage(lang) < 0 ||
+            speaker.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"reply") < 0)
+            status.text = "Text only • Check the phone’s speech voice for this language."
+    }
+
+    private fun selectMode() {
+        stopReply()
+        val box = column().apply { setPadding(dp(20),dp(6),dp(20),dp(6)) }
+        val list = Spinner(this)
+        list.adapter = ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,Mode.values().map { it.title })
+        val info = label("",15,"#FFFFFF")
+        val name = EditText(this).apply { hint = "Model name"; setSingleLine(); isSaveEnabled = false }
+        val secret = EditText(this).apply {
+            hint = "Ollama API key • session only"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            setSingleLine()
+        }
+        for (view in listOf(list,info,name,secret)) box.addView(view,-1,-2)
+        fun configure(choice: Mode) {
+            name.visibility = if (choice == Mode.PHONE) View.GONE else View.VISIBLE
+            name.setText(if (mode == choice) model else choice.model)
+            secret.visibility = if (choice == Mode.CLOUD) View.VISIBLE else View.GONE
+            if (choice == Mode.CLOUD && key.isNotEmpty()) secret.hint = "Leave empty to keep this session’s key"
+            info.text = when(choice) {
+                Mode.PHONE -> "Run phone commands or ask for the time, date or battery level. No AI requests."
+                Mode.USB -> "Send text and four recent exchanges to laptop Ollama. Connect USB and run adb reverse tcp:11434 tcp:11434 first. Use a downloaded model."
+                Mode.CLOUD -> "Send text and four recent exchanges to ollama.com. Usage limits or charges may apply. Your key stays in memory until you leave this mode or close the activity."
+            }
+        }
+        list.setSelection(mode.ordinal)
+        configure(mode)
+        list.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, i: Int, id: Long) = configure(Mode.values()[i])
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        val dialog = android.app.AlertDialog.Builder(this).setTitle("Assistant mode")
+            .setView(ScrollView(this).apply { addView(box) })
+            .setPositiveButton("Start new session",null).setNegativeButton("Cancel",null).create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+        dialog.getButton(-1).setOnClickListener {
+            val choice = Mode.values()[list.selectedItemPosition]
+            val selected = name.text.toString().trim()
+            if (choice != Mode.PHONE && !selected.matches(Regex("[A-Za-z0-9._:/-]{1,100}"))) {
+                name.error = "Enter a valid model name"
+                return@setOnClickListener
+            }
+            val token = secret.text.toString().trim().ifBlank { key }
+            if (choice == Mode.CLOUD && !token.matches(Regex("[!-~]{1,512}"))) {
+                secret.error = "Enter your Ollama key"
+                return@setOnClickListener
+            }
+            key = if (choice == Mode.CLOUD) token else ""
+            mode = choice
+            model = selected
+            actions.reset()
+            clearChat()
+            modeButton.text = mode.title + "  ▾"
+            commands.visibility = if (mode == Mode.PHONE) View.VISIBLE else View.GONE
+            choose(tamil)
+            status.text = if (mode == Mode.PHONE) "Tap the mic to speak" else "Chat only • Tap to ask"
+            dialog.dismiss()
+        }
+    }
+
+    private fun respond(text: String) {
+        if (mode == Mode.PHONE) {
+            if (!commands.isChecked) return
+            val phrase = NaturalLanguage.normalize(text)
+            val now = java.util.Date()
+            val locale = Locale.forLanguageTag(if (tamil) "ta-IN" else "en-IN")
+            val local = when(phrase) {
+                "hello","hi","வணக்கம்" -> if (tamil) "வணக்கம்! எப்படி உதவலாம்?" else "Hello! How can I help?"
+                "what time is it","what is the time","time","மணி என்ன","இப்போது மணி என்ன" ->
+                    java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT,locale).format(now)
+                "what is today's date","today's date","date","இன்று என்ன தேதி" ->
+                    java.text.DateFormat.getDateInstance(java.text.DateFormat.FULL,locale).format(now)
+                "battery","battery level","what is my battery percentage","பேட்டரி எவ்வளவு" -> {
+                    val percent = getSystemService(android.os.BatteryManager::class.java)
+                        .getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    if (tamil) "பேட்டரி $percent சதவீதம்" else "Battery is at $percent percent."
+                }
+                else -> null
+            }
+            if (local != null) answer(local) else actions.run(Commands.parse(phrase))
+            return
+        }
+        val current = ChatRequest()
+        val target = mode
+        val token = key
+        val body = chat.payload(model,text,tamil)
+        request = current
+        status.text = "Thinking… Tap mic to interrupt"
+        Thread {
+            val result = runCatching { current.send(target,body,token) }
+            runOnUiThread {
+                if (request !== current || isDestroyed || isFinishing) return@runOnUiThread
+                request = null
+                status.text = "Tap for a follow-up"
+                result.onSuccess {
+                    chat.remember(text,it)
+                    answer(it)
+                }.onFailure {
+                    status.text = "Tap to retry with a new question"
+                    answer(when {
+                        it is ChatFailure -> it.message.orEmpty()
+                        target == Mode.USB -> "Check Ollama, the USB connection and adb reverse on your laptop."
+                        else -> "Cloud unavailable. Check internet, model and key."
+                    }, false)
+                }
+            }
+        }.start()
+    }
+
     private val prefs by lazy { getPreferences(MODE_PRIVATE) }
     private var tamil = false
     private var engine: SpeechRecognizer? = null
@@ -61,6 +210,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        tts = android.speech.tts.TextToSpeech(this) { result ->
+            runOnUiThread { speechReady = result == android.speech.tts.TextToSpeech.SUCCESS }
+        }
         tamil = prefs.getBoolean("tamil", false)
         val scroll = ScrollView(this)
         scroll.setBackgroundColor(Color.parseColor(ink))
@@ -74,6 +226,8 @@ class MainActivity : Activity() {
         setContentView(scroll)
         root.addView(label("M Y S U C C E S S", 13, mint))
         root.addView(label("Voice assistant", 30, "#FFFFFF"))
+        modeButton = action("Phone commands  ▾") { selectMode() }
+        root.addView(modeButton,-1,-2)
         val languages = LinearLayout(this).apply {
             background = shape(card)
             setPadding(dp(4),dp(4),dp(4),dp(4))
@@ -115,7 +269,20 @@ class MainActivity : Activity() {
                 status.text = if (enabled) "Ready for a command" else "Transcription only"
             }
         }
-        root.addView(commands)
+        val toggles = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        commands.text = "Commands  "
+        spoken = Switch(this).apply {
+            text = "  Speak  "
+            minHeight = dp(48)
+            isChecked = prefs.getBoolean("spoken",true)
+            setOnCheckedChangeListener { _, on ->
+                prefs.edit().putBoolean("spoken",on).apply()
+                if (!on) tts?.stop()
+            }
+        }
+        toggles.addView(commands)
+        toggles.addView(spoken)
+        root.addView(toggles)
         val panel = column().apply {
             background = shape(card)
             setPadding(dp(18),dp(12),dp(18),dp(12))
@@ -126,13 +293,17 @@ class MainActivity : Activity() {
             setHintTextColor(Color.parseColor(muted))
         }
         panel.addView(transcript,-1,-2)
-        clear = action("Clear") { actions.reset(); status.text = "Tap the mic to speak"; transcript.text = ""; clear.isEnabled = false }
+        reply = label("",18,mint).apply { visibility = View.GONE }
+        panel.addView(reply,-1,-2)
+        clear = action("Clear conversation") { actions.reset(); clearChat(); status.text = "Tap the mic to speak" }
         panel.addView(clear)
         root.addView(panel,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
         root.addView(action("Voice commands  •  Examples") {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Tap the mic, then say")
                 .setMessage(listOf(
+                    "What time is it?  ·  Battery level", "இன்று என்ன தேதி  ·  மணி என்ன",
+                    "For AI chat, tap Phone commands and choose Laptop or Cloud.",
                     "Open YouTube  ·  Open WhatsApp", "Open camera  ·  Open contacts",
                     "Volume up  ·  Decrease volume", "Turn on flashlight  ·  Torch off",
                     "Set alarm for 6:30 AM", "Find Ravi  ·  Call Amma",
@@ -149,6 +320,7 @@ class MainActivity : Activity() {
     }
 
     private fun choose(value: Boolean) {
+        if (tamil != value) clearChat()
         tamil = value
         prefs.edit().putBoolean("tamil", value).apply()
         for (b in listOf(english, tamilButton)) {
@@ -158,10 +330,13 @@ class MainActivity : Activity() {
             b.isSelected = selected
         }
         transcript.hint = if (tamil) "யூடியூப் திற" else "Try saying “Open YouTube”"
+        if (mode != Mode.PHONE) transcript.hint = if (tamil) "ஒரு கேள்வி கேளுங்கள்" else "Ask a question"
         finishSession(if (tamil) "பேச மைக்கைத் தொடவும்" else "Tap the mic to speak")
     }
 
     private fun requestSpeech() {
+        stopReply()
+        reply.visibility = View.GONE
         actions.reset()
         settings.visibility = View.GONE
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -206,6 +381,7 @@ class MainActivity : Activity() {
         finishingSpeech = false
         mic.background = shape(mint,100)
         mic.contentDescription = "Start listening"
+        modeButton.isEnabled = true
         commands.isEnabled = true
         english.isEnabled = true
         tamilButton.isEnabled = true
@@ -222,6 +398,7 @@ class MainActivity : Activity() {
         try {
             val session = SpeechRecognizer.createSpeechRecognizer(this)
             engine = session
+            modeButton.isEnabled = false
             commands.isEnabled = false
             english.isEnabled = false
             tamilButton.isEnabled = false
@@ -248,8 +425,8 @@ class MainActivity : Activity() {
                     if (engine !== session) return
                     val finalText = show(result)
                     finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
-                    if (finalText && commands.isChecked && hasWindowFocus())
-                        actions.run(Commands.parse(transcript.text.toString()))
+                    if (finalText && hasWindowFocus())
+                        respond(transcript.text.toString())
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
@@ -280,7 +457,16 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
+    override fun onDestroy() {
+        stopReply()
+        key = ""
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
     override fun onPause() {
+        if (request != null) status.text = "Chat paused"
+        stopReply()
         pendingStart = false
         if (engine != null) finishSession("Paused. Tap to speak again.")
         super.onPause()

@@ -6,11 +6,11 @@ android {
     namespace = "com.mysuccessai.voice"
     compileSdk = 35
     defaultConfig {
-        applicationId = "com.mysuccessai.voice"
+        applicationId = "com.mysuccessai.voice.preview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
