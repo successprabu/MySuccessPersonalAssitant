@@ -31,6 +31,7 @@ class MainActivity : Activity() {
         dropPrompt()
         hands.stopped(reason)
     }
+    private val secretary by lazy { Secretary(this,agenda,personal,mail,localAI,::privateAnswer) }
     private val localAI by lazy {
         OnPhone(this,{ showPage(1); clear.isEnabled=true; privateAnswer(it) },
             { showPage(1); status.text=it },{ personal.dashboard() })
@@ -402,6 +403,7 @@ class MainActivity : Activity() {
 
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if (secretary.handle(raw)) return
         if (localAI.handle(raw)) return
         val text=if (phoneReady() && prefs.getBoolean("mixed",false)) PrivateRules.mixed(raw) else raw
         if (phoneReady()) {
@@ -611,6 +613,9 @@ class MainActivity : Activity() {
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         home.addView(action("On this phone   ·   Offline AI & files   ↗") {
             if (engine==null && request==null && !confirming) { stopReply(); localAI.menu() }
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+        home.addView(action("Executive secretary   ·   Work briefing   ↗") {
+            if (engine==null && request==null && !confirming) { stopReply(); secretary.open(Desk.HOME) }
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         refreshHome = {
             val now=java.time.LocalDateTime.now()

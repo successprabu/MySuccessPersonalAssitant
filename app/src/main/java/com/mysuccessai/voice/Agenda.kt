@@ -37,13 +37,20 @@ class Agenda(private val host: Activity, private val tamil: () -> Boolean, priva
             done("Open Today's agenda to grant calendar access.")
         } else query(date,done)
     }
-    private fun query(date: LocalDate, done: ((String)->Unit)?) {
+    fun meetings(date:LocalDate,days:Long=1,done:(List<Meeting>)->Unit) {
+        if (host.checkSelfPermission(Manifest.permission.READ_CALENDAR)!=PackageManager.PERMISSION_GRANTED) {
+            open()
+            return
+        }
+        query(date,null,days,done)
+    }
+    private fun query(date: LocalDate, done: ((String)->Unit)?,days:Long=1,events:((List<Meeting>)->Unit)?=null) {
         val stamp = ++generation
         val zone = ZoneId.systemDefault()
         Thread {
             val result = runCatching {
                 val builder = Cal.Instances.CONTENT_URI.buildUpon()
-                for (day in listOf(date.minusDays(1),date.plusDays(2)))
+                for (day in listOf(date.minusDays(1),date.plusDays(days+1)))
                     ContentUris.appendId(builder,day.atStartOfDay(zone).toInstant().toEpochMilli())
                 val fields = arrayOf(Cal.Instances.BEGIN,Cal.Instances.END,Cal.Events.TITLE,Cal.Events.ALL_DAY)
                 val rows = mutableListOf<Meeting>()
@@ -54,13 +61,15 @@ class Agenda(private val host: Activity, private val tamil: () -> Boolean, priva
                 cursor.use {
                     while(it.moveToNext()) rows.add(Meeting(it.getLong(0),it.getLong(1),it.getString(2) ?: "Busy",it.getInt(3)==1))
                 }
-                OfficeRules.today(rows,date,zone)
+                if (days==1L) OfficeRules.today(rows,date,zone)
+                else rows.filter { !it.allDay && it.start<date.plusDays(days).atStartOfDay(zone).toInstant().toEpochMilli() }
             }
             host.runOnUiThread {
                 if (generation != stamp || host.isDestroyed || host.isFinishing ||
                     host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return@runOnUiThread
                 val rows = result.getOrNull()
                 if (rows == null) { (done ?: answer)("Calendar unavailable. Check calendar permission and sync."); return@runOnUiThread }
+                if (events!=null) { events(rows); return@runOnUiThread }
                 val fmt = DateTimeFormatter.ofPattern("h:mm a",Locale.ENGLISH).withZone(zone)
                 val lines = rows.map {
                     val time = if (it.allDay) (if (tamil()) "நாள் முழுவதும்" else "All day")

@@ -1,8 +1,34 @@
-# MySuccess PA · Phase 19
+# MySuccess PA · Phase 20
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.6 preview
+Android 8+ • Kotlin • Android SDK 35 • version 2.7 preview
 
-Install over the signed 2.5 preview. Existing tasks, aliases, and scheduled routines use the same vault. No new Android permissions.
+Install over the signed 2.6 preview. Existing personal records load without a follow-up marker. No new Android permissions. Open **Home → Executive secretary** or use Phone commands.
+
+## Executive secretary
+
+| Try saying | What to expect |
+| --- | --- |
+| Open secretary | Work menu with mail and calendar setup |
+| Executive briefing | Flagged mail, commitments due, tracked mail count and today’s calendar |
+| Prioritize my emails | Review available Gmail previews by urgency and deadlines |
+| Prepare for my next meeting | Current or nearest timed meeting in the next seven calendar days |
+| Prepare for my meetings | Choose an event today and check overlaps |
+| Tomorrow meeting prep | Choose a visible event tomorrow |
+| Summarize a document | Select imported text, inspect excerpts and turn action items into editable tasks |
+| Follow up on the quotation Friday at 3 pm | Review the proposed time and save an encrypted commitment |
+| Review follow-ups | Manage reminders and tracked mail, check possible matches and prepare drafts |
+| Draft an email | Edit a professional template and review the recipient and message |
+
+Enable Gmail previews or use the optional read-only USB importer. Grant calendar access from Mail & calendar → Today's agenda. Meeting preparation finds potential matches in local tasks, mail previews and imported files by keyword. A match does not prove that someone replied. Check Gmail manually. Follow-ups are reminder tasks. Tracked mail labels are separate and must be completed separately. Date-only weekday requests can suggest 9 AM. Review the proposed date before saving.
+
+Import UTF-8 text or Markdown from On this phone. Document highlights are selected source sentences, with up to six suggested actions. Only the first 2,500 distinct lines or sentences are considered, up to 320 characters each. Optional Gemma suggestions use short local excerpts. Review all output. A draft opens a new Gmail compose screen after review. It may not stay in the original thread. Sending requires manual action in Gmail.
+
+**Device test.** Use sample data, disable laptop interpretation and require on-device speech for offline testing. Try overlapping meetings and adjacent meetings. Review a mail preview that disappears. Edit a reminder title, restart and check that it remains in follow-ups. Confirm a draft can be cancelled and check that the recipient, subject and body appear correctly in Gmail without sending. Repeat with no model, no mail access and calendar access denied.
+
+Run the following from the repository root with Kotlin 2.1 and the JSON jar.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{MemoryRules,PlannerRules,MessageRules,OfficeRules,SecretaryRules}.kt tests/SecretaryChecks.kt -cp json-20240303.jar -include-runtime -d secretary.jar
+    java -cp secretary.jar:json-20240303.jar com.mysuccessai.voice.SecretaryChecksKt
 
 ## On this phone
 
@@ -97,7 +123,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.6.apk
+    python3 tools/verify_release.py MySuccess-PA-2.7.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -137,7 +163,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.6.apk
+    python3 tools/verify_release.py MySuccess-PA-2.7.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -173,7 +199,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.6.apk
+    python3 tools/verify_release.py MySuccess-PA-2.7.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -198,7 +224,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.6.apk
+    python3 tools/verify_release.py MySuccess-PA-2.7.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -240,7 +266,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.6.apk
+    python3 tools/verify_release.py MySuccess-PA-2.7.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -254,7 +280,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.6.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.7.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

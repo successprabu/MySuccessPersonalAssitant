@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.6 preview covers phases 1–19. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.7 preview covers phases 1–20. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -20,6 +20,7 @@ Kotlin files under `app/src/main/java/com/mysuccessai/voice/` (extensions omitte
 | WhatsApp/SMS previews, email and calendar | MessageFeed, MessageRules, Messages, Mail, MailImport, OfficeRules, Agenda |
 | Tasks, reminders, briefings and encrypted memory | Personal, MemoryRules, MemoryStore |
 | Offline speech, private retrieval, local model | SpeechProfile, VoiceLab, PrivateRules, OnPhone, MemoryStore |
+| Executive secretary | Secretary, SecretaryRules, Agenda, Personal, OnPhone |
 | My day, deadline review, opt-in routines | PlannerRules, Suggestions, RoutineContext, Personal, MemoryStore |
 
 ## Behavior to preserve
@@ -45,9 +46,13 @@ My day combines morning, evening and weekly plans with calls, mail and editable 
 
 Android on-device recognition and optional Tamil/English switching depend on provider packs. VoiceLab never dispatches commands. OnPhone routes explicit local questions before external AI. Keep encrypted document copies separate from personal memory. BM25 returns excerpts without a model. Optional user-imported Gemma .task runs via MediaPipe CPU. Never forward private context or execute generated text. Follow-ups expire after two minutes or pause. Run PrivateChecks. See README → On this phone for setup. OPPO CPH2729 (8 GB) trials still needed for model compatibility, latency, missed words, false wakes, battery and heat.
 
+## Phase 20
+
+Executive secretary ranks available previews, prepares meetings, extracts document actions and creates reviewed drafts. Follow-ups use encrypted Memory tasks with an optional followUp marker. Tracked mail labels remain separate. Keyword matches cannot establish reply status. Only open a new Gmail compose screen after user review. Never auto-send. Optional OnPhone.assist processes excerpts locally. Run SecretaryChecks. See README → Executive secretary for device tests.
+
 ## Proposed roadmap — pending validation
 
-- **Phases 20–25** Add secretary workflows across email, calendar and documents, delegated tasks, business and personal routines, cross-app automation and personalization. Example goal “Follow up on this quotation Friday if nobody replies.” Track the thread, recheck replies, draft once, request approval and record the outcome. Surface blocked steps and support cancellation.
+- **Phases 21–25** Add delegated tasks, business and personal routines, cross-app automation and personalization. Example goal “Follow up on this quotation Friday if nobody replies.” Track the thread, recheck replies, draft once, request approval and record the outcome. Surface blocked steps and support cancellation.
 
 ## Product path
 

@@ -82,6 +82,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         }
     }
 
+    fun reviewTask(row:Memory) { browse(listOf(row)) }
     fun tasks() {
         val list = rows() ?: return
         browse(list.filter { !it.done && it.kind == Kind.TASK }.sortedBy { it.due ?: LocalDateTime.MAX })
@@ -116,7 +117,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         setPadding(40,24,40,24)
     }
 
-    private fun edit(record: Memory) {
+    fun edit(record: Memory) {
         val list = rows() ?: return
         val exists = list.any { it.id == record.id }
         val box = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL; setPadding(22,8,22,8) }
@@ -167,6 +168,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         d.getButton(-1).setOnClickListener {
             val value = content.text.toString().trim()
             val category = Kind.values()[kind.selectedItemPosition]
+            if (record.followUp && value=="Follow up ·") { content.error="Enter a follow-up topic"; return@setOnClickListener }
             if (value.isBlank()) { content.error="Enter some text"; return@setOnClickListener }
             val date = if (category.annual || category == Kind.TASK) due else null
             val cadence=if (category==Kind.TASK) Repeat.values()[frequency.selectedItemPosition] else Repeat.ONCE
@@ -187,6 +189,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
                 }
             }
             val updated = record.copy(text=value,kind=category,due=date,repeat=cadence,
+                followUp=record.followUp && category==Kind.TASK,
                 done=record.done && category==Kind.TASK && date==record.due,
                 completed=record.completed.takeIf { category==Kind.TASK && date==record.due },
                 notified=record.notified.takeIf { date==record.due && category==record.kind })
