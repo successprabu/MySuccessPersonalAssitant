@@ -22,8 +22,8 @@ certs = run("apksigner", "verify", "--print-certs", apk)
 require("73c7f923c176138a9edd7967e07dbb3a9a189c3a88d9bf8ddc7933e6e0502d58" in certs, "Unexpected preview signer")
 subprocess.run(["zipalign", "-c", "4", apk], check=True)
 info = run("aapt", "dump", "badging", apk)
-for expected in ("package: name='com.mysuccessai.voice.preview'", "versionCode='25'",
-                 "versionName='3.2'", "application-label:'MySuccess PA'",
+for expected in ("package: name='com.mysuccessai.voice.preview'", "versionCode='26'",
+                 "versionName='3.2.1'", "application-label:'MySuccess PA'",
                  "sdkVersion:'26'", "targetSdkVersion:'35'"):
     require(expected in info, "Missing " + expected)
 require("application-debuggable" not in info, "Debug build")
@@ -39,6 +39,7 @@ with zipfile.ZipFile(apk) as archive:
     for abi in ("arm64-v8a", "armeabi-v7a", "x86", "x86_64"):
         for lib in ("vosk", "jnidispatch", "llm_inference_engine_jni"):
             archive.getinfo(f"lib/{abi}/lib{lib}.so")
+    require(archive.read('assets/user_guide.txt') == (Path(__file__).resolve().parents[1] / 'app/src/main/assets/user_guide.txt').read_bytes(), 'Guide mismatch')
     digest = hashlib.sha256(archive.read("assets/wake.zip")).hexdigest()
     require(digest == "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498",
             "Wrong wake model")

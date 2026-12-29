@@ -1,8 +1,12 @@
 # MySuccess PA · Phase 25
 
-Android 8+ • Kotlin • SDK 35 • version 3.2 preview
+Android 8+ • Kotlin • SDK 35 • version 3.2.1 preview
 
-Install over the signed 3.1 preview. No new Android permissions.
+Install over the signed 3.2 preview. No new Android permissions.
+
+## User Guide
+
+Open **Setup → User Guide** to browse 12 offline topics. Search for a phrase like “contact alias” or “Quiet time”, open a topic and tap Back to topics to keep your search. [Read the guide](app/src/main/assets/user_guide.txt).
 
 ## Personalize Home
 
@@ -224,7 +228,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.2.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.1.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -264,7 +268,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.2.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.1.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -300,7 +304,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.2.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.1.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -325,7 +329,7 @@ Home shows the date and greeting. Optional counts cover captured new message and
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.2.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.1.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -367,7 +371,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.2.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.1.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -381,7 +385,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.2.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.2.1.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

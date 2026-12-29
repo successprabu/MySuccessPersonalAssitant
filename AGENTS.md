@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.2 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.2.1 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -71,6 +71,8 @@ Family ownership is an optional local Memory task label. Preserve legacy decodin
 Workflows use an encrypted script list and explicit confirmation per run. Validate the entire 2–8 step plan and exact launcher matches before starting. Require Hands-free and selected apps for screen steps. Recheck package, window and lock state. Announce only unique approved control labels. Keep calls, sends, transactions, permission changes and search submission outside workflows. Run WorkflowChecks and WakeChecks. See README → Workflows for physical tests.
 
 ## Phase 25
+
+Setup → User Guide uses UserGuide.kt and assets/user_guide.txt. Start each topic with "# " and keep one paragraph per line. Test offline search, no matches and Back to topics. The release verifier checks the bundled copy.
 
 Home shows the current mode, microphone, Hands-free and two shortcuts. Tools holds the full catalog, including Memory. Setup → Personalize Home edits the optional greeting name, shortcut IDs and inbox counts in private activity preferences. Reset removes only these four keys. Keep stable IDs and the fallback order in HomeProfile. Compile HomeChecks with HomeProfile or use Kotlin friend paths. Preserve the adaptive launcher and separate notification icon. Check launcher masks, large fonts and persistence on OPPO.
 

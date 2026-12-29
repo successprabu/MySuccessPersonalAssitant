@@ -1,0 +1,59 @@
+# Your first command
+Open Home and choose Phone commands. In Setup, turn on Commands. Turn on Speak if you want spoken replies.
+Tap the microphone and allow microphone access. Wait for Listening, then say “What time is it?” Check the words and answer on Voice.
+Prefer typing? Open Voice → Type / edit. Enter “Open Wi-Fi settings” and submit. Android opens Settings so you can make the change.
+
+# Find your way around
+Home has the microphone, Hands-free and two shortcuts. Voice shows the conversation and lets you switch between English and Tamil.
+Open Inbox for calls, messages, mail and calendar. Open Tools for your plans, saved information and workflows.
+In Setup → Personalize Home, enter a name, pick two different shortcuts and tap Save. Reset restores My day and Workflows without deleting tasks.
+
+# Start and stop hands-free
+Unlock your phone. On Home, tap Hands-free, choose 15 minutes and start. Allow the requested permissions. Wait for “Say Hey Success”.
+Say “Hey Success” and pause. When Listening appears, say “Open YouTube”. Turn on Phone conversation for follow-up commands while the assistant is active.
+The microphone stays active during the session. Tap Stop in the notification or say “Hey Success stop listening” in one phrase.
+
+# Call the right contact
+Allow contact access when prompted. Say “Call Mercy Prabu”. Check the name and number before confirming. Choose a contact if several match.
+If you hear “Messi Prabhu”, open Tools → Memory → Add contact alias. Map the misheard words to the exact saved contact name. Save and try again.
+Keep Direct calls off while testing. If enabled, a single exact match can call after three seconds. Android uses the default SIM or asks you to choose.
+
+# Read messages and email
+Open Inbox → Messages or Mail & Calendar. Enable previews and grant notification access only if you want the assistant to read alerts.
+Say “Inbox briefing” or “Read WhatsApp messages from Alex”. Say “Read next” to move through results. Previews may omit older or hidden messages.
+Say “Reply saying I will call later”. Check the recipient and draft before sending. If the alert expired, open the original app. Use an offline voice for private readouts.
+
+# Control apps by voice
+Say “Open Bluetooth settings” or “Open Wi-Fi settings”. To launch an app, use its name as shown on your phone.
+For screen actions, open Setup → Screen controls, choose the apps and enable the matching Android Accessibility service. Start Hands-free.
+In a selected app, say “Hey Success list controls”. Try “Hey Success control”, wait for the beep, then say “Tap Search”. With Voice navigation enabled, “Hey Success go home” leaves the app running.
+
+# Plan your day
+Open Tools → My day to review deadlines. Say “Remind me to send the quote in 15 minutes”. Check the time and save. Allow notifications for alerts.
+In Tools → Personal life, try “Add family task for Alex to collect books tomorrow at 5 PM”. Review the owner and due time. This saves a local task.
+Say “I spent 450 on groceries”. Check the amount in rupees, category and date. Ask for “Monthly expenses” to review totals.
+
+# Prepare and track work
+From Tools → Executive secretary, try “Prepare for my next meeting”. Allow calendar access to include visible events. Review any proposed follow-ups.
+Say “Delegate prepare a quotation then confirm pricing Friday at 3 pm”. Review both steps and save. Check progress in Tools → Goals.
+In Tools → Business, add a customer before creating a quotation. Accept a sale before recording a payment. Confirm the amount carefully. Recording a payment moves no money.
+
+# Save a voice workflow
+Open Tools → Workflows. Create a routine called Quiet time. Enter “Pause music” and “Set volume to 20 percent” on separate lines, then save.
+Say “Run workflow Quiet time”. Review the steps and confirm. You can also say “Pause music then set volume to 20 percent” without saving it.
+Use two to eight steps. Calls and message sending are excluded. During Hands-free, say “Hey Success cancel” to stop remaining steps. Completed actions stay in effect.
+
+# Choose where AI runs
+Use Phone commands for everyday actions without a laptop. Android speech recognition may still use the internet, depending on your speech provider.
+For private files, open Tools → On this phone. Import a text document you trust and check the excerpts returned for your question.
+Laptop and cloud modes can send requests outside the phone. Check the mode on Home before speaking. Review AI suggestions before acting on them.
+
+# Improve voice recognition
+If words are missing, wait for Listening and speak a complete phrase. Test with the phone microphone in a quiet room before trying a headset.
+Check the language on Voice. For offline recognition, check Setup → On-device speech and install an available language pack. Support varies by phone.
+If a command still fails, try it in Type / edit. If typing works, check microphone access in Android Settings and retry with the correct language.
+
+# Fix missing results
+No messages? Check notification access and whether the source app shows message previews. Test with a new alert. Open the source app for full history.
+No spoken reply? Check Speak in Setup, media volume and Bluetooth audio output. For private content, check that an offline voice is installed.
+A workflow stopped? Unlock the phone, check the selected apps and review Last result in Tools → Workflows. Check what already ran before retrying.

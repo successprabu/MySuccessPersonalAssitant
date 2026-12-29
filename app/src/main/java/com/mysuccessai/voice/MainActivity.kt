@@ -703,6 +703,7 @@ class MainActivity : Activity() {
             }
         }
         preferences.addView(action("Personalize Home") { customize() },0,LinearLayout.LayoutParams(-1,-2))
+        preferences.addView(action("User Guide") { openUserGuide() },0,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         catalog.addView(action("Edit favorites") { customize() },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(20) })
         refreshHome = refresh@{
             val now=java.time.LocalDateTime.now()
