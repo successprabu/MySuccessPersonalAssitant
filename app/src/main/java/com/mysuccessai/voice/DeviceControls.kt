@@ -52,8 +52,15 @@ object DeviceControls {
                 "Check the destination in Maps."
             }
             Op.WIFI, Op.BLUETOOTH -> {
-                host.startActivity(Intent(if (action.op==Op.WIFI) Settings.ACTION_WIFI_SETTINGS else Settings.ACTION_BLUETOOTH_SETTINGS))
-                "Review connection settings."
+                val wifi=action.op==Op.WIFI
+                val pages=listOf(if (wifi) Settings.ACTION_WIFI_SETTINGS else Settings.ACTION_BLUETOOTH_SETTINGS,
+                    Settings.ACTION_WIRELESS_SETTINGS,Settings.ACTION_SETTINGS)
+                val index=pages.indexOfFirst { page -> runCatching { host.startActivity(Intent(page)) }.isSuccess }
+                when(index) {
+                    0 -> "Review connection settings."
+                    -1 -> "Settings unavailable on this device."
+                    else -> "Select " + (if (wifi) "Wi-Fi" else "Bluetooth") + " in Settings."
+                }
             }
             Op.HOME -> { host.startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)); "Home" }
             Op.BACK -> { host.moveTaskToBack(true); "Returned to previous app" }

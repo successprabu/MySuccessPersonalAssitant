@@ -16,6 +16,11 @@ import android.widget.*
 
 class MainActivity : Activity() {
     private lateinit var hands: HandsFree
+    fun phoneReady()=mode==Mode.PHONE && commands.isChecked
+    fun confirmFollowUpCall()=hands.extraTurn()
+    fun contactAlias(name:String)=personal.aliases(name).singleOrNull()
+    fun nameCorrection(heard:String,saved:String)=personal.suggest(heard,saved)
+    fun remindReply(label:String,minutes:Long)=personal.remindReply(label,minutes)
     fun wakeCommand() = confirmation==null && hands.wake()
     fun wakeStatus() {
         hands.render()
@@ -85,6 +90,7 @@ class MainActivity : Activity() {
         dropPrompt()
         stopReply()
         assistant.clear()
+        personal.forgetSuggestion()
         chat.clear()
         transcript.text = ""
         reply.text = ""
@@ -387,6 +393,19 @@ class MainActivity : Activity() {
 
     private fun respond(text: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if (phoneReady()) {
+            val s=NaturalLanguage.normalize(text)
+            ConversationRules.network(text)?.let {
+                status.text=DeviceControls.apply(this,DeviceAction(it))
+                return
+            }
+            if (ConversationRules.fragment(s)) {
+                answer("Please repeat the whole command after the tone.")
+                hands.retryOnce()
+                return
+            }
+            if (assistant.communication(s)) return
+        }
         if (personal.handle(text)) return
         if (mode == Mode.PHONE) {
             val phrase = NaturalLanguage.normalize(text)
@@ -424,7 +443,10 @@ class MainActivity : Activity() {
             val command = Commands.parse(phrase)
             if (command is Command.Hint && command.message.startsWith("Command not recognized") &&
                 prefs.getBoolean("intentAI",false) && IntentPlanner.eligible(text)) plan(text)
-            else actions.run(command,allowDirect = true, alternatives = alternatives)
+            else if (command is Command.Hint && command.message.startsWith("Command not recognized")) {
+                status.text="I didn’t understand. Please repeat the whole command."
+                hands.retryOnce()
+            } else actions.run(command,allowDirect = true, alternatives = alternatives)
             return
         }
         runChat(text,chat.payload(model,text,tamil),false)
@@ -590,6 +612,13 @@ class MainActivity : Activity() {
         root.addView(home,1,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
         root.addView(inbox,-1,-2)
         root.addView(preferences,-1,-2)
+        inbox.addView(action("Inbox briefing") {
+            if (engine==null) {
+                stopReply()
+                showPage(1)
+                assistant.communication("inbox briefing")
+            }
+        },-1,-2)
         inbox.addView(label("Counts reflect captured notification previews and today’s missed call alerts.",14,muted))
         val nav = LinearLayout(this).apply {
             setBackgroundColor(Color.parseColor("#10182E"))
@@ -791,6 +820,9 @@ class MainActivity : Activity() {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Tap the mic, then say")
                 .setMessage(listOf(
+                    "Open Bluetooth settings  ·  Open Wi-Fi settings",
+                    "Inbox briefing  ·  Read emails from Alex  ·  What needs my attention?",
+                    "Remind me to reply in 30 minutes  ·  Remember that Mum means Anita",
                     "Media volume 35 percent  ·  Brightness 60 percent",
                     "Pause music  ·  Next song  ·  Navigate to Chennai",
                     "While another app is visible during hands-free, say Hey Success go back, Hey Success recent apps or Hey Success pause music.",
@@ -1000,13 +1032,25 @@ class MainActivity : Activity() {
                 override fun onResults(result: Bundle?) {
                     if (engine !== session) return
                     val decision = if (confirming) confirmation else null
+                    val partial=transcript.text.toString()
                     val finalText = show(result)
+                    if (finalText && decision==null && phoneReady()) {
+                        val other=result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(7)
+                        transcript.text=ConversationRules.recover(transcript.text.toString(),other)
+                    }
                     val names = result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(7).mapNotNull {
                         (Commands.parse(NaturalLanguage.normalize(it)) as? Command.Person)?.takeIf { person -> person.call }?.name
                     }
                     finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
+                    if (decision==null && phoneReady() && (!finalText ||
+                        ConversationRules.clippedCall(partial,transcript.text.toString()))) {
+                        status.text="Please repeat the whole command."
+                        hands.retryOnce()
+                        return
+                    }
                     if (finalText && hasWindowFocus() && !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked &&
                         !hands.intercept(transcript.text.toString())) {
+                        if (decision==null) hands.commandHeard()
                         if (decision != null) decision(transcript.text.toString())
                         else respond(transcript.text.toString(),names,result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             .orEmpty().drop(1).take(7).mapNotNull { DeviceRules.appName(it) })
@@ -1014,7 +1058,7 @@ class MainActivity : Activity() {
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
-                    val retry=!confirming && code in setOf(3,7,8) && mode==Mode.PHONE && commands.isChecked
+                    val retry=!confirming && code in setOf(3,6,7,8) && mode==Mode.PHONE && commands.isChecked
                     finishSession(when(code) {
                         1,2 -> "Check your internet connection and retry."
                         3,8 -> "Microphone or speech service busy. Try again."
@@ -1034,10 +1078,15 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (tamil) "ta-IN" else "en-IN")
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,8)
+                if (!confirming && phoneReady()) {
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1600L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,1100L)
+                    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,1800L)
+                }
                 if (android.os.Build.VERSION.SDK_INT>=33 && offline && mode==Mode.PHONE && commands.isChecked && !confirming) {
                     val phrases=if (checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED)
                         hints else hints.filter { it.startsWith("open ") }
-                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(phrases))
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(listOf("Open Bluetooth settings","Open Wi-Fi settings","Inbox briefing","Read the first one")+phrases))
                 }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
             })

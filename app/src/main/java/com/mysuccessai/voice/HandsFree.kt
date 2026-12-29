@@ -16,6 +16,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
     private val handler = Handler(Looper.getMainLooper())
     private var headset = false
     private var follow = false
+    private var extended = false
     private var duration = 15
     private var profile = 0
     private var batteryGuard = true
@@ -59,6 +60,10 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         val guard = CheckBox(host).apply { text = "Stop at 15% battery unless charging"; isChecked = true }
         val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
         val chat = CheckBox(host).apply { text = "Phone and AI • listen for up to 3 follow-ups" }
+        val continuous=CheckBox(host).apply {
+            isChecked=host.getPreferences(Activity.MODE_PRIVATE).getBoolean("extendedPhone",false)
+            text="Phone conversation • up to 8 follow-ups. For 15 seconds after commands, navigation and media shortcuts also work without Hey Success. Nearby speech can trigger actions."
+        }
         box.addView(TextView(host).apply {
             text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger commands, including enabled direct calls.\n\nWith Voice navigation enabled and the screen unlocked, try “Hey Success open assistant”, “Hey Success close app” or “Hey Success go back”. Screen controls in selected apps can respond to nearby speech. Say “Hey Success scroll down” or “Hey Success control” and wait for the beep.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
         })
@@ -66,6 +71,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         box.addView(sensitivity)
         box.addView(guard)
         box.addView(bt)
+        box.addView(continuous)
         box.addView(chat)
         AlertDialog.Builder(host).setTitle("Hands-free session")
             .setView(ScrollView(host).apply { addView(box) })
@@ -74,6 +80,8 @@ class HandsFree(private val host: MainActivity, private val button: Button,
                 profile = sensitivity.selectedItemPosition
                 batteryGuard = guard.isChecked
                 headset = bt.isChecked
+                extended = continuous.isChecked
+                host.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean("extendedPhone",extended).apply()
                 follow = chat.isChecked
                 val permissions = mutableListOf(RECORD_AUDIO)
                 if (Build.VERSION.SDK_INT>=33) permissions.add(POST_NOTIFICATIONS)
@@ -94,7 +102,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         runCatching {
             host.startForegroundService(Intent(host,WakeService::class.java).putExtra("minutes",duration)
                 .putExtra("guard",batteryGuard).putExtra("profile",profile)
-                .putExtra("headset",headset).putExtra("follow",follow))
+                .putExtra("extended",extended).putExtra("headset",headset).putExtra("follow",follow))
         }.onFailure { status.text = "Start hands-free while the app is visible." }
     }
     fun stop() {
@@ -124,16 +132,17 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         retried=true
         val turn=++stamp
         status.text="Couldn’t hear clearly • Retrying once…"
-        handler.postDelayed({
-            if (stamp==turn && service===s) {
-                if (ready() && !busy()) startCommand() else reset()
-            }
-        },650)
+        fun retry(checks:Int) {
+            if (stamp!=turn || service!==s) return
+            if (!ready() || busy() || checks==0) { reset(); return }
+            if (speakBusy()) handler.postDelayed({ retry(checks-1) },200) else startCommand()
+        }
+        handler.postDelayed({ retry(30) },650)
     }
     fun wake(): Boolean {
         val s = service ?: return false
         if (!ready() || busy() || speakBusy() || waiting) return false
-        remaining = if (s.followUps) 3 else 0
+        remaining = if (s.extended && host.phoneReady()) 8 else if (s.followUps) 3 else 0
         retried=false
         automatic = true
         startCommand()
@@ -172,8 +181,15 @@ class HandsFree(private val host: MainActivity, private val button: Button,
     fun intercept(text: String): Boolean {
         if (service==null) return false
         if (WakeRules.stop(text)) { stop(); return true }
-        if (WakeRules.end(text)) { reset(); status.text = "Waiting for Hey Success"; return true }
+        if (WakeRules.end(text)) { service?.endShortcuts(); reset(); status.text = "Waiting for Hey Success"; return true }
         return false
+    }
+    fun extraTurn() = automatic && service?.extended==true && remaining<8
+    fun commandHeard() {
+        if (automatic && service?.extended==true && host.phoneReady()) {
+            replyQueued=true
+            service?.extendShortcuts()
+        }
     }
     fun spokenReply() {
         if (automatic) replyQueued=true
@@ -186,8 +202,10 @@ class HandsFree(private val host: MainActivity, private val button: Button,
             if (stamp!=turn || service!==s) return
             if (!ready() || SystemClock.elapsedRealtime()>until) { reset(); return }
             if (busy() || speakBusy()) { handler.postDelayed({ check() },400); return }
-            if (automatic && replyQueued && WakeRules.canContinue(remaining,ready(),s.followUps,canFollow())) {
+            val extended=s.extended && host.phoneReady()
+            if (automatic && replyQueued && WakeRules.canContinue(remaining,ready(),s.followUps || extended,canFollow() || extended)) {
                 remaining--
+                retried=false
                 startCommand()
             } else reset()
         }

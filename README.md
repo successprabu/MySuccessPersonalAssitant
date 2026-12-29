@@ -1,8 +1,55 @@
-# MySuccess PA · Phase 15
+# MySuccess PA · Phases 16–17
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.2
+Android 8+ • Kotlin • Android SDK 35 • version 2.4
 
-Install **MySuccess PA** over the signed 2.1 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed 2.2 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Phases 16 and 17 · Conversation, communications and personal memory
+
+Install over MySuccess PA 2.2. Select Phone commands and turn Commands on. These changes work without laptop AI. For phone-only recognition, require on-device speech in Privacy if your phone has a compatible speech service and language packs.
+
+### Settings and missed words
+
+Try “Open Bluetooth settings” and “Open Wi-Fi settings” by voice and Type / edit. Common spelling, punctuation, hyphen and spacing variants are handled before app lookup. A clipped network phrase can use an unambiguous matching final speech alternative. If the dedicated Android page cannot be opened, the app tries wireless settings, then general settings. The user controls the actual connection change.
+
+The recognizer requests longer pauses in Phone mode. Speech providers may ignore timing hints. Partial transcripts never execute by themselves. A final “Call Alex” after a partial “Call Alex Taylor” asks for repetition. Final recognition can still be wrong. Test with direct calls off first.
+
+### Fewer wake phrases
+
+In **Hands-free**, select **Phone conversation** and Start. The checkbox is remembered. This optional mode keeps the mic available after a wake for up to eight extra phone turns, including actions without spoken answers. Wait for Listening or the beep between turns. Silence, errors, dialogs, app changes and the session limit can end recognition. Say “End conversation” in the foreground to return to wake detection. Say “Hey Success stop listening” to stop the session.
+
+After a phone command or supported shortcut, there is also a 15-second window for specific offline shortcuts. In another app try “Go back”, “Close app”, “Scroll down”, “Pause music”, “Next track” or “Open assistant” without a wake prefix. Successful shortcuts can renew the window. Ordinary app and call requests still need the assistant in the foreground. Existing navigation and screen permissions apply. Nearby voices can trigger actions. Direct contact calls in extra phone turns require review. The separate three-turn option still supports AI chat.
+
+### Communication commands
+
+Enable notification previews in Messages and Mail, and call tracking in Calls. Captured previews may be incomplete. Priority is based on keywords. Enable Speak and an offline voice to hear previews.
+
+| Say | Result |
+| --- | --- |
+| Inbox briefing / What did I miss? | Counts of missed alerts today, new messages and mail, flagged previews and tracked email follow-ups |
+| What needs my attention? | Up to five priority matches |
+| Read WhatsApp messages from Alex | Latest available matching preview, with up to five matches for follow-up |
+| Read emails from Alex / Read SMS from Alex | Search the notification title by name |
+| Read next / Read the first one | Select from the current two-minute list |
+| Reply saying I will call later | Review a draft for the selected active message or mail. Check the recipient before sending. |
+| Remind me to reply in 30 minutes | Review and save a dated commitment for the current sender. No message body is copied. |
+
+Inbox also has an Inbox briefing button. If the notification changed or expired, select the message again.
+
+### Personal contact aliases
+
+- Say “Remember that Anita Kumar is my wife” or “Learn Anitha means Anita Kumar”. Check the mapping and tap Save. Use the exact saved contact name on the right.
+- Alternatively use **Memory → Add contact alias**. **Memory → Contact aliases** allows editing and deleting mappings. They use the existing encrypted local memory store.
+- After confirming an approximate match, use **Memory → Review last name correction** or say “Save that pronunciation”. Review before saving. The pending suggestion is temporary and clears with the conversation. This saves an alias, not a voice recording or a trained speech model.
+- Say “Call my wife”. Aliases require a matching saved contact and confirmation. Duplicate matches require selection. Existing family notes are not automatically converted into calling shortcuts.
+
+### Checks
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
+    java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
+    python3 tools/verify_release.py MySuccess-PA-2.4.apk
+
+On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
 ## Phase 15 · Phone-only controls
 
@@ -40,7 +87,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.2.apk
+    python3 tools/verify_release.py MySuccess-PA-2.4.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -76,7 +123,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.2.apk
+    python3 tools/verify_release.py MySuccess-PA-2.4.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -101,7 +148,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.2.apk
+    python3 tools/verify_release.py MySuccess-PA-2.4.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -143,7 +190,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.2.apk
+    python3 tools/verify_release.py MySuccess-PA-2.4.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -157,7 +204,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.2.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.4.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

@@ -65,6 +65,18 @@ class WakeService : Service() {
             }
         }
     }
+    var extended=false
+        private set
+    @Volatile private var shortUntil=0L
+    fun extendShortcuts() {
+        if (extended && unlocked()) shortUntil=SystemClock.elapsedRealtime()+15000
+    }
+    fun endShortcuts() { shortUntil=0L }
+    private fun shortcuts():Boolean {
+        if (!extended || SystemClock.elapsedRealtime()>=shortUntil) return false
+        if (!unlocked()) { endShortcuts(); return false }
+        return true
+    }
     var followUps = false
         private set
     var state = "Loading offline model…"
@@ -107,6 +119,7 @@ class WakeService : Service() {
         profile = intent.getIntExtra("profile",0)
         batteryGuard = intent.getBooleanExtra("guard",true)
         headset = intent.getBooleanExtra("headset",false)
+        extended=intent.getBooleanExtra("extended",false)
         followUps = intent.getBooleanExtra("follow",false)
         notices.createNotificationChannel(NotificationChannel(CHANNEL,"Hands-free microphone",NotificationManager.IMPORTANCE_LOW))
         try {
@@ -174,7 +187,7 @@ class WakeService : Service() {
     private fun listenLoop() {
         try {
             Model(modelPath()).use { model ->
-                Recognizer(model,16000f,WakeRules.GRAMMAR).use { recognizer ->
+                Recognizer(model,16000f,if (extended) WakeRules.conversationGrammar else WakeRules.GRAMMAR).use { recognizer ->
                     recognizer.setWords(true)
                     while (running && SystemClock.elapsedRealtime() < endAt) {
                         if (held || SystemClock.elapsedRealtime() < resumeAt) { waitForResume(); continue }
@@ -204,6 +217,8 @@ class WakeService : Service() {
 
     private fun capture(recognizer: Recognizer): WakeAction? {
         recognizer.reset()
+        // Give the offline decoder a noise baseline before very short commands.
+        if (extended) recognizer.acceptWaveForm(ShortArray(4800),4800)
         val minimum = AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
         check(minimum>0)
         val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
@@ -231,12 +246,19 @@ class WakeService : Service() {
                         AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Phone mic"
                         else -> "System mic"
                     }
-                    handler.post { if (!held) update("Say Hey Success • $label") }
+                    handler.post {
+                        if (!held) {
+                            update(if (shortcuts()) "Quick controls • $label" else "Say Hey Success • $label")
+                            if (shortcuts()) handler.postDelayed({
+                                if (!held && !shortcuts()) update("Say Hey Success • $label")
+                            },(shortUntil-SystemClock.elapsedRealtime()).coerceAtLeast(0)+50)
+                        }
+                    }
                 }
                 if (polls.mode(now) && inCall()) break
                 gate.feed(frame,n) { samples,count ->
                     if (recognizer.acceptWaveForm(samples,count))
-                        result = WakeRules.detect(recognizer.result)
+                        result = WakeRules.detect(recognizer.result,shortcuts())
                 }
             }
             return result
@@ -316,6 +338,7 @@ class WakeService : Service() {
         },250)
     }
     private fun dispatch(action: WakeAction) {
+        if (action !in setOf(WakeAction.STOP,WakeAction.WAKE,WakeAction.OPEN)) extendShortcuts()
         when(action) {
             WakeAction.BACK,WakeAction.RECENTS,WakeAction.PAUSE,WakeAction.PLAY,WakeAction.NEXT,WakeAction.PREVIOUS -> {
                 val op=Op.valueOf(action.name)

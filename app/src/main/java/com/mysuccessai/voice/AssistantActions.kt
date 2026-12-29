@@ -28,6 +28,64 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
         expires = android.os.SystemClock.elapsedRealtime()+120000
     }
     fun clear() { cancel(); remember(emptyList()) }
+    private fun current(p:Preview) = if (p.source=="Gmail") MailStore.current(p)
+        else CallListener.connected && MessageFeed.current(p)
+
+    fun communication(s:String):Boolean {
+        if (!unlocked()) return true
+        val delay=ConversationRules.replyDelay(s)
+        if (delay!=null) {
+            val p=last?.get()
+            if (p==null || !current(p) || android.os.SystemClock.elapsedRealtime()>=expires)
+                show("Read the message you want to reply to first.")
+            else host.remindReply(p.source+" • "+p.title,delay)
+            return true
+        }
+        if (s in setOf("reply","reply to this","reply to this message","draft a reply") && last!=null) {
+            reply("")
+            return true
+        }
+        val named=ConversationRules.named(s)
+        val summary=s in setOf("communication summary","inbox briefing","what did i miss","what have i missed","catch me up","communication briefing","செய்தி அறிக்கை")
+        val important=s in setOf("what needs a reply","what needs my attention","show priority inbox","priority inbox")
+        if (!summary && !important && named==null) return false
+        cancel()
+        remember(emptyList())
+        val messages=if (CallListener.connected) MessageFeed.rows(InboxView.ALL) else emptyList()
+        val mail=MailStore.rows()
+        val all=(messages+mail).sortedByDescending { it.time }
+        if (named!=null) {
+            val (type,person)=named
+            val list=all.filter {
+                val source=when(type) {
+                    "whatsapp","whats app" -> it.source.startsWith("WhatsApp")
+                    "text","sms" -> it.source=="SMS"
+                    "mail","email","emails","gmail" -> it.source=="Gmail"
+                    else -> true
+                }
+                source && ConversationRules.sender(it.title,person) && ("unread" !in s || !it.reviewed)
+            }.take(5)
+            remember(list)
+            if (list.isEmpty()) show("No matching preview. Check notification access or the sender name.")
+            else choose(0)
+            return true
+        }
+        val unseen=all.filterNot { it.reviewed }
+        val flagged=unseen.filter { it.important || (it.source=="Gmail" && OfficeRules.priority(it.title+" "+it.body)) }
+        val list=(if (important) flagged else flagged+(unseen-flagged.toSet())).take(5)
+        remember(list)
+        val missed=runCatching { CallStore(host).rows().filter { it.missed } }.getOrDefault(emptyList())
+        val due=MailStore.tracked(host).size
+        val lines=list.mapIndexed { i,p -> "${i+1}. ${p.source} • ${p.title.take(80)}" }
+        val info="Captured today: ${missed.size} missed call alerts. New previews: ${unseen.size}, including ${flagged.size} priority matches. $due tracked email follow-ups."+
+            (if (!CallListener.connected) " Notification access disconnected." else "")+
+            (if (lines.isEmpty()) "" else " Say read the first one.")
+        val callers=missed.take(3).joinToString(", ") { it.name }
+        show((listOf(info)+lines+listOfNotNull(if (callers.isBlank()) null else "Missed: $callers")).joinToString("\n"))
+        narrate(info,emptyList(),Request.Inbox(InboxView.ALL,false,false))
+        return true
+    }
+
     fun priority(view: InboxView) {
         if (!unlocked()) return
         cancel()
@@ -50,7 +108,7 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
         last=null
         val i = IntentPlanner.resolveIndex(index,position,batchRefs.size)
         val item = batchRefs.getOrNull(i)?.get()
-        if (android.os.SystemClock.elapsedRealtime()>=expires || item==null || !MessageFeed.current(item) || !CallListener.connected)
+        if (android.os.SystemClock.elapsedRealtime()>=expires || item==null || !current(item))
             return show("That preview is missing or expired. Check your messages again.")
         position=i
         read(listOf(item),Request.Inbox(InboxView.ALL,false,false))
@@ -58,7 +116,7 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
     fun reply(text: String) {
         if (!unlocked()) return
         val item = last?.get()
-        if (item==null || android.os.SystemClock.elapsedRealtime()>=expires || !MessageFeed.current(item))
+        if (item==null || android.os.SystemClock.elapsedRealtime()>=expires || !current(item))
             return show("Read a current preview before replying.")
         messages.compose(item,initial=text)
     }
@@ -69,6 +127,7 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
     }
     fun open(name: String, alternatives:List<String> = emptyList()) {
         if (!unlocked()) return
+        ConversationRules.network(name)?.let { show(DeviceControls.apply(host,DeviceAction(it))); return }
         if (name == "whatsapp") return whatsapp()
         val pm = host.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -128,6 +187,7 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
             is Request.Launch -> open(cmd.name)
             Request.Home -> if (!launch(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME))) show("Home unavailable.")
             else -> {
+                if (cmd is Request.Reply && cmd.view==InboxView.ALL) return reply(cmd.text)
                 if (!MessageFeed.prefs(host).getBoolean("enabled",false) || !CallListener.connected)
                     return messages.show(InboxView.ALL)
                 val view = when(cmd) {
@@ -143,7 +203,6 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
                     if (batch.isEmpty()) return show("No matching new previews. Try a fresh WhatsApp or SMS notification.")
                     return read(batch,cmd)
                 }
-                if (cmd is Request.Reply && cmd.view==InboxView.ALL) return reply(cmd.text)
                 if (last==null && cmd is Request.Forward) return show("Select a preview to forward first.")
                 if (last!=null && android.os.SystemClock.elapsedRealtime()>=expires && cmd is Request.Forward) return show("Read a current message first.")
                 val item = if (cmd is Request.Reply && cmd.view != InboxView.ALL) rows.firstOrNull()
@@ -180,7 +239,7 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
                     if (generation != turn) return@runOnUiThread
                     engine.setOnUtteranceProgressListener(null)
                     if (!unlocked() || !host.hasWindowFocus()) return@runOnUiThread
-                    batch.filter(MessageFeed::current).forEach { it.reviewed = true }
+                    batch.filter(::current).forEach { it.reviewed = true }
                     if (cmd.open && cmd.view == InboxView.WHATSAPP) whatsapp()
                     else if (cmd.open && cmd.view == InboxView.SMS)
                         launch(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN,Intent.CATEGORY_APP_MESSAGING))

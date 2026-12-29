@@ -9,7 +9,7 @@ import java.util.UUID
 
 enum class Kind(val label: String) {
     FAMILY("Family"), WORK("Colleague"), CUSTOMER("Customer"), PREFERENCE("Preference"),
-    NOTE("Knowledge note"), TASK("Commitment"), BIRTHDAY("Birthday"), ANNIVERSARY("Anniversary");
+    NOTE("Knowledge note"), TASK("Commitment"), BIRTHDAY("Birthday"), ANNIVERSARY("Anniversary"), ALIAS("Contact nickname or pronunciation");
     val annual get() = this == BIRTHDAY || this == ANNIVERSARY
 }
 

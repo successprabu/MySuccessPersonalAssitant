@@ -6,7 +6,12 @@ enum class WakeAction { WAKE, TIME, BATTERY, STOP, OPEN, HOME, BACK, RECENTS, CO
 
 object WakeRules {
     const val GRAMMAR = """["hey success","hey success what time is it","hey success battery level","hey success stop listening","hey success open assistant","hey success go home","hey success close app","hey success close you tube","hey success close whats app","hey success go back","hey success recent apps","hey success control","hey success scroll down","hey success scroll up","hey success tap search","hey success pause music","hey success resume music","hey success next song","hey success previous song","hey success next track","hey success previous track","do not","don't","never","cancel","[unk]"]"""
-    fun detect(result: String): WakeAction? {
+    private val short = setOf("go back","recent apps","scroll down","scroll up","close app",
+        "pause music","resume music","next track","previous track","stop listening","open assistant")
+    // Keep negations in the acoustic vocabulary but never dispatch them.
+    private val phrases=short + short.map { "do not $it" } + short.map { "don't $it" }
+    val conversationGrammar=GRAMMAR.dropLast(1)+phrases.joinToString(",",prefix=",",postfix="]") { "\""+it+"\"" }
+    fun detect(result: String, shortcuts:Boolean=false): WakeAction? {
         val json = runCatching { JSONObject(result) }.getOrNull() ?: return null
         val words = json.optJSONArray("result") ?: return null
         val text = json.optString("text").trim()
@@ -15,7 +20,8 @@ object WakeRules {
             val score = words.optJSONObject(i)?.optDouble("conf",0.0) ?: return null
             if (score !in 0.76..1.0) return null
         }
-        return when(text) {
+        val phrase=if (shortcuts && text in short) "hey success $text" else text
+        return when(phrase) {
             "hey success go back" -> WakeAction.BACK
             "hey success recent apps" -> WakeAction.RECENTS
             "hey success control" -> WakeAction.CONTROL

@@ -17,6 +17,7 @@ object DeviceRules {
     }
     fun labelKey(input:String) = input.lowercase().replace(Regex("[^\\p{L}\\p{M}0-9]"),"")
     fun parse(text:String): DeviceAction? {
+        ConversationRules.network(text)?.let { return DeviceAction(it) }
         val raw=text.trim().lowercase().trimEnd('.','!','?')
         val s=NaturalLanguage.normalize(text)
         if (raw=="go home") return DeviceAction(Op.HOME)

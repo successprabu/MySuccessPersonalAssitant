@@ -39,13 +39,24 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             host.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS),71)
         else toast("Enable Personal reminders in Android notification settings.")
     }
+    private var suggestion:Memory?=null
+    fun forgetSuggestion() { suggestion=null }
+    fun suggest(heard:String,saved:String) {
+        val value="$heard means $saved"
+        if (ConversationRules.mapping(value)!=null) suggestion=Memory(value,Kind.ALIAS)
+    }
+    fun aliases(name:String):List<String> = rows().orEmpty().filter { it.kind==Kind.ALIAS }
+        .mapNotNull { ConversationRules.mapping(it.text) }.filter { it.first.equals(name,true) }.map { it.second }.distinct()
+    fun remindReply(label:String,minutes:Long) {
+        edit(Memory("Reply to "+label.take(100),Kind.TASK,LocalDateTime.now().plusMinutes(minutes).withSecond(0).withNano(0)))
+    }
     fun dashboard() {
         val list = rows() ?: return
         menu("Personal memory  •  ${list.size}",listOf(
             "Remember something","Search or ask a question","Browse & edit memories",
             "Add reminder or commitment","Pending commitments","Birthdays & anniversaries",
             "Morning briefing","Evening briefing","Daily alerts  •  "+(if (store.daily) "On" else "Off"),
-            "Clear all personal memory")) { index ->
+            "Clear all personal memory","Contact aliases","Add contact alias","Review last name correction")) { index ->
             when(index) {
                 0 -> edit(Memory(""))
                 1 -> question()
@@ -60,8 +71,11 @@ class Personal(private val host: Activity, private val agenda: Agenda,
                         if (store.daily) permission()
                         toast(if (store.daily) "Daily prompts enabled" else "Daily prompts off")
                     }.display()
+                10 -> browse(list.filter { it.kind==Kind.ALIAS })
+                11 -> edit(Memory("",Kind.ALIAS))
+                12 -> suggestion?.let { edit(it) } ?: toast("No recent correction to review")
                 9 -> dialog("Delete all personal memories?").setMessage("This also cancels your personal reminders and briefing prompts. Mail follow-ups are separate.")
-                    .setPositiveButton("Delete all") { _,_ -> if (save(emptyList())) { store.daily=false; toast("Personal memory cleared") } }.display()
+                    .setPositiveButton("Delete all") { _,_ -> if (save(emptyList())) { store.daily=false; suggestion=null; toast("Personal memory cleared") } }.display()
             }
         }
     }
@@ -126,7 +140,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         }
         val remove = Button(host).apply { text="Remove date"; isAllCaps=false; setOnClickListener { due=null; refresh() } }
         val hints = TextView(host).apply {
-            text="Birthdays and anniversaries repeat yearly. Dated commitments notify once. Other notes have no date. Avoid passwords, payment details and verification codes."
+            text=if (record.kind==Kind.ALIAS) "Enter nickname means contact name, for example Mum means Anita Kumar. Use the full name saved in Contacts. Calls using this shortcut require confirmation." else "Birthdays and anniversaries repeat yearly. Dated commitments notify once. Other notes have no date. Avoid passwords, payment details and verification codes."
             setPadding(20,14,20,14)
         }
         for (v in listOf(kind,content,dateButton,remove,hints)) box.addView(v,-1,-2)
@@ -148,6 +162,14 @@ class Personal(private val host: Activity, private val agenda: Agenda,
                 toast("Select a future time."); return@setOnClickListener
             }
             val all = rows() ?: return@setOnClickListener
+            if (category==Kind.ALIAS) {
+                val alias=ConversationRules.mapping(value)
+                if (alias==null) { content.error="Use nickname means full contact name"; return@setOnClickListener }
+                if (all.any { it.kind==Kind.ALIAS && it.id!=record.id &&
+                    ConversationRules.mapping(it.text)?.first?.equals(alias.first,true)==true }) {
+                    content.error="Alias already exists. Edit the saved entry."; return@setOnClickListener
+                }
+            }
             val updated = record.copy(text=value,kind=category,due=date,
                 done=record.done && category==Kind.TASK && date==record.due,
                 notified=record.notified.takeIf { date==record.due && category==record.kind })
@@ -156,6 +178,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             }
             if (save(listOf(updated)+all.filterNot { it.id==record.id })) {
                 d.dismiss()
+                if (category==Kind.ALIAS) suggestion=null
                 toast("Saved on this phone")
                 if (date!=null) permission()
             }
@@ -216,6 +239,13 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         if (CallRules.task(s)!=null) return false
         val entry = MemoryRules.capture(text,LocalDateTime.now())
         when {
+            s=="show contact aliases" -> browse(rows().orEmpty().filter { it.kind==Kind.ALIAS })
+            s=="save that pronunciation" || s=="remember that pronunciation" ->
+                suggestion?.let { edit(it) } ?: toast("No recent correction to review")
+            (s.startsWith("remember ") || s.startsWith("learn ")) && ConversationRules.mapping(s)!=null -> {
+                val (alias,target)=ConversationRules.mapping(s)!!
+                edit(Memory("$alias means $target",Kind.ALIAS))
+            }
             entry!=null -> edit(entry)
             s in listOf("memory","open memory","my memories","நினைவுகள்") -> dashboard()
             s in listOf("pending tasks","my tasks","my reminders","நிலுவை பணிகள்") -> tasks()
