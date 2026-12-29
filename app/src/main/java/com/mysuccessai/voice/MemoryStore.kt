@@ -18,38 +18,57 @@ class MemoryStore(private val ctx: Context) {
         val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "MySuccessPA.memory.v1"
         (keystore.getKey(alias,null) as? SecretKey)?.let { return it }
-        check(!prefs.contains("vault"))
+        check(!prefs.contains("vault") && !prefs.contains("place"))
         val spec = KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256).build()
         return KeyGenerator.getInstance("AES","AndroidKeyStore").apply { init(spec) }.generateKey()
     }
     fun read(): List<Memory> {
-        val data = prefs.getString("vault",null) ?: return emptyList()
+        return unseal("vault")?.let(MemoryRules::decode) ?: emptyList()
+    }
+    private fun unseal(field:String):String? {
+        val data = prefs.getString(field,null) ?: return null
         val bytes = Base64.decode(data,Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes,0,12))
-        return MemoryRules.decode(String(cipher.doFinal(bytes,12,bytes.size-12),Charsets.UTF_8))
+        return String(cipher.doFinal(bytes,12,bytes.size-12),Charsets.UTF_8)
     }
+    private fun seal(field:String,value:String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        check(cipher.iv.size == 12)
+        val data = cipher.iv + cipher.doFinal(value.toByteArray())
+        check(prefs.edit().putString(field,Base64.encodeToString(data,Base64.NO_WRAP)).commit())
+    }
+    fun rememberPlace(lat:Double,lon:Double) = seal("place","$lat,$lon")
+    fun place() = unseal("place")?.split(",")?.map(String::toDouble)
     fun write(rows: List<Memory>) {
-        if (rows.isEmpty()) {
-            check(prefs.edit().remove("vault").commit())
-        } else {
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE,key())
-            check(cipher.iv.size == 12)
-            val data = cipher.iv + cipher.doFinal(MemoryRules.encode(rows).toByteArray())
-            check(prefs.edit().putString("vault",Base64.encodeToString(data,Base64.NO_WRAP)).commit())
-        }
+        if (rows.isEmpty()) check(prefs.edit().remove("vault").commit())
+        else seal("vault",MemoryRules.encode(rows))
         if (rows.none { it.next(LocalDateTime.now())?.let { date -> date <= LocalDateTime.now() } == true }) notices.cancel(71)
         scheduleTasks(rows)
     }
-    var daily: Boolean
-        get() = prefs.getBoolean("daily",false)
-        set(enabled) {
-            prefs.edit().putBoolean("daily",enabled).apply()
-            scheduleBriefings()
-        }
+    val routines = mapOf(72 to "Morning plan",73 to "Evening review",74 to "New requests",
+        75 to "Workday follow-ups",76 to "Weekly review",77 to "Bluetooth audio",
+        78 to "Saved area",79 to "Meeting preparation")
+    val times = mapOf(72 to 7,73 to 20,75 to 10,76 to 17)
+    fun time(id:Int):LocalTime = LocalTime.ofSecondOfDay(prefs.getInt("time$id",times.getValue(id)*60)*60L)
+    fun enabled(id:Int) = prefs.getBoolean("on$id",id in 72..73 && prefs.getBoolean("daily",false))
+    fun configure(id:Int,on:Boolean,time:LocalTime?=null) {
+        val change=prefs.edit().putBoolean("on$id",on)
+        if (time!=null) change.putInt("time$id",time.hour*60+time.minute)
+        if (id==78 && !on) change.remove("place")
+        if (!on) { change.remove("last$id"); notices.cancel(id) }
+        change.apply()
+        if (id in times) scheduleBriefings(id)
+    }
+    var daily:Boolean
+        get() = enabled(72) && enabled(73)
+        set(value) { configure(72,value); configure(73,value) }
+    fun clearRoutines() {
+        for (id in routines.keys) configure(id,false)
+    }
     private val alarms get() = ctx.getSystemService(AlarmManager::class.java)
     private val notices get() = ctx.getSystemService(NotificationManager::class.java)
     fun notificationsReady(): Boolean {
@@ -73,10 +92,9 @@ class MemoryStore(private val ctx: Context) {
     }
     private fun scheduleBriefings(only: Int? = null) {
         val now = LocalDateTime.now()
-        for ((id,hour) in listOf(72 to 7,73 to 20)) {
+        for (id in times.keys) {
             if (only != null && id != only) continue
-            val time = now.toLocalDate().atTime(hour,0)
-            set(id,if (!daily) null else if (time > now) time else time.plusDays(1))
+            set(id,if (enabled(id)) PlannerRules.next(now,time(id),id==75,id==76) else null)
         }
     }
     // Only notification launches created by this installation may start spoken briefings.
@@ -95,15 +113,21 @@ class MemoryStore(private val ctx: Context) {
             if (rows == updated) { scheduleTasks(rows); return }
             write(updated)
         } else {
-            if (!daily) return
+            if (!enabled(id)) return
             scheduleBriefings(id)
         }
+        notifyReview(id)
+    }
+    fun notifyReview(id:Int) {
+        if (id!=71 && !enabled(id)) return
         if (!notificationsReady()) return
-        val title = when(id) {
-            72 -> "Morning briefing"
-            73 -> "Evening briefing"
-            else -> "Personal reminder"
+        if (id==74 || id in 77..79) {
+            val now=System.currentTimeMillis()
+            val interval=if (id==74) 900000L else 3600000L
+            if (now-prefs.getLong("last$id",0) in 0 until interval) return
+            prefs.edit().putLong("last$id",now).apply()
         }
+        val title = if (id in times) routines.getValue(id) else "Personal reminder"
         val launchId = prefs.getString("launch",null) ?: java.util.UUID.randomUUID().toString().also {
             prefs.edit().putString("launch",it).apply()
         }
@@ -124,6 +148,8 @@ class MemoryAlarm : BroadcastReceiver() {
                 "personal.71" -> store.fire(71)
                 "personal.72" -> store.fire(72)
                 "personal.73" -> store.fire(73)
+                "personal.75" -> store.fire(75)
+                "personal.76" -> store.fire(76)
                 else -> store.schedule()
             }
         }.onFailure { android.util.Log.w("MySuccessPA","Reminder scheduling unavailable") }

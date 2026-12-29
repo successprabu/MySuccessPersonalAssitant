@@ -67,7 +67,7 @@ class Agenda(private val host: Activity, private val tamil: () -> Boolean, priva
                         else fmt.format(Instant.ofEpochMilli(it.start.coerceAtLeast(date.atStartOfDay(zone).toInstant().toEpochMilli())))
                     "$time  •  ${it.title.take(120)}"
                 }
-                val header = if (tamil()) "இன்று ${rows.size} நிகழ்வுகள்" else "Today's events: ${rows.size}"
+                val header = if (date!=LocalDate.now()) "$date · ${rows.size}" else if (tamil()) "இன்று ${rows.size} நிகழ்வுகள்" else "Today's events: ${rows.size}"
                 if (done != null) {
                     done(header+"\n"+lines.take(5).joinToString("\n"))
                     return@runOnUiThread

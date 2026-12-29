@@ -1,12 +1,39 @@
-# MySuccess PA · Phases 16–17
+# MySuccess PA · Phase 18
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.4
+Android 8+ • Kotlin • Android SDK 35 • version 2.5 preview
 
-Install **MySuccess PA** over the signed 2.2 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install over the signed 2.4 preview. Keep app data. Existing daily prompts keep their previous setting. Newly introduced routines start off.
+
+## My day
+
+Tap **Home → My day** or use Phone commands. Planning runs locally. Speak uses the existing offline voice for private briefings. Review screens require an unlocked device.
+
+| Say | What to check |
+| --- | --- |
+| Plan my day | Overdue, today and upcoming work, visible calendar, missed alerts and requests |
+| Evening review | Completions today, unfinished tasks and tomorrow’s calendar |
+| Weekly review | Tasks completed in the past seven calendar days and remaining work |
+| Review requests | Inspect a preview, dismiss it or review an editable commitment |
+| My day | Manage tasks, make callback reminders from missed alerts, review tracked email |
+| Add routine | Set a first date and choose daily, weekdays or weekly |
+| Manage routines | Enable or disable each prompt and choose times for scheduled prompts |
+
+**Review requests.** Enable notification previews under Messages or Mail. Try “Please send the quotation tomorrow by 5 pm” in a test message. Leave the notification available. Check the source and proposed time, edit and save. Only confirmed tasks persist in encrypted personal memory. The editable text initially includes the source and part of the preview. Dismissal lasts for that live preview. New requests can prompt at most every 15 minutes. No automatic replies, calls or external AI processing.
+
+Detection uses English phrases, today/tomorrow, weekdays, DD/MM/YYYY or YYYY-MM-DD, AM/PM or 24-hour times. Relative dates use the preview timestamp. Ambiguous, incomplete or past deadlines may require manual scheduling. Notification access can miss, redact or replace previews. Tracked mail and personal reminders are separate. Check for replies manually.
+
+**Schedules.** Enable morning and evening separately, weekday follow-up prompts or Friday review. Android may delay alarms. Mark a repeating commitment complete to move it to the next future occurrence. Missed repetitions do not pile up. Weekly counts use the most recent recorded completion per task from 2.5 onward.
+
+**Context.** While open and focused, the app checks on resume and every five minutes. Each enabled context can prompt once per hour. Bluetooth audio and calendar meetings starting within 30 minutes prompt a plan. Saved area uses a recent approximate location within 3 km to prompt My day. Grant access, then select the routine again. A recent location fix (within 15 minutes) is needed. The saved point is encrypted and deleted on disable or clearing personal memory. No background location permission. Deny access to test ordinary planning independently.
+
+**Regression checks.** Run the existing checks below plus the following from the project root with the JSON jar. On a real phone verify upgrade, alert taps while locked and unlocked, denied permissions, task completion, repeating reminders, prompt cancellation, timezone changes and reboot.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{MemoryRules,PlannerRules}.kt tests/PlannerChecks.kt -cp json-20240303.jar -include-runtime -d planner.jar
+    java -cp planner.jar:json-20240303.jar com.mysuccessai.voice.PlannerChecksKt
 
 ## Phases 16 and 17 · Conversation, communications and personal memory
 
-Install over MySuccess PA 2.2. Select Phone commands and turn Commands on. These changes work without laptop AI. For phone-only recognition, require on-device speech in Privacy if your phone has a compatible speech service and language packs.
+Select Phone commands and turn Commands on. These changes work without laptop AI. For phone-only recognition, require on-device speech in Privacy if your phone has a compatible speech service and language packs.
 
 ### Settings and missed words
 
@@ -47,7 +74,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.4.apk
+    python3 tools/verify_release.py MySuccess-PA-2.5.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -87,7 +114,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.4.apk
+    python3 tools/verify_release.py MySuccess-PA-2.5.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -123,7 +150,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.4.apk
+    python3 tools/verify_release.py MySuccess-PA-2.5.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -148,7 +175,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.4.apk
+    python3 tools/verify_release.py MySuccess-PA-2.5.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -190,7 +217,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.4.apk
+    python3 tools/verify_release.py MySuccess-PA-2.5.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -204,7 +231,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.4.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.5.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 
@@ -269,7 +296,7 @@ Use **Memory** on the home screen. No facts are preloaded. You control which rec
 
 **Reminders.** A commitment without a date stays on the pending list without an alert. For times the parser cannot resolve, set the date and time manually. Birthday and Anniversary entries require a date and repeat annually at the chosen local time. February 29 falls on February 28 in non-leap years. The original year is ignored for annual scheduling. A past birthday time today may produce an immediate alert.
 
-**Daily briefings.** Morning shows today's agenda. Evening looks ahead to tomorrow. Both include open commitments, completed count, upcoming annual dates, today's missed alert count, unreviewed message previews, priority mail count and pending email follow-ups. Open Mail & Calendar → Today's agenda once to grant calendar permission. Preview counts use only currently available data. Enable Daily alerts for optional prompts at about 7 AM and 8 PM local time. Tapping the notification opens the briefing. Automatic alerts do not read personal information aloud in the background.
+**Daily briefings.** Morning shows today's agenda. Evening looks ahead to tomorrow. Both include open commitments, completed count, upcoming annual dates, today's missed alert count, unreviewed message previews, priority mail count and pending email follow-ups. Open Mail & Calendar → Today's agenda once to grant calendar permission. Preview counts use only currently available data. Enable Daily alerts for optional prompts at configurable times (defaults 7 AM and 8 PM local time). Tapping the notification opens the briefing. Automatic alerts do not read personal information aloud in the background.
 
 Allow notifications when prompted. The app schedules inexact alarms and restores schedules after a reboot, package update or time change. Battery management and Doze can delay alerts. Avoid relying on the app for time-critical alarms. The phone must be unlocked to see personal details. When Speak is enabled, private answers use an installed offline voice in the chosen language.
 

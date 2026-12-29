@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.4 preview covers phases 1–17. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.5 preview covers phases 1–18. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -19,6 +19,7 @@ Kotlin files under `app/src/main/java/com/mysuccessai/voice/` (extensions omitte
 | Contact matching, aliases, calls and missed alerts | ContactMatch, DirectCalls, Calls, CallListener, CallRules |
 | WhatsApp/SMS previews, email and calendar | MessageFeed, MessageRules, Messages, Mail, MailImport, OfficeRules, Agenda |
 | Tasks, reminders, briefings and encrypted memory | Personal, MemoryRules, MemoryStore |
+| My day, deadline review, opt-in routines | PlannerRules, Suggestions, RoutineContext, Personal, MemoryStore |
 
 ## Behavior to preserve
 
@@ -35,9 +36,12 @@ Use JDK 17 or 21, Android SDK 35, Kotlin 2.1.10, min API 26. Run `./gradlew :app
 
 Keep parsing logic independently testable. Run affected standalone `tests/*Checks.kt` suites using README instructions. For Gmail USB changes run `python -m unittest discover -s tests -p test_gmail_usb.py` with tools/gmail-requirements.txt installed. For releases check app/build.gradle.kts and tools/verify_release.py together. Report build, automated checks and physical tests separately.
 
+## Phase 18
+
+My day combines morning, evening and weekly plans with calls, mail and editable task proposals from live previews. Preserve explicit review, ephemeral dismissal and legacy vault decoding. Repeats advance on completion. Scheduled prompts use MemoryAlarm. Context checks run in foreground only. Approximate location is optional and the saved area is encrypted. Run PlannerChecks and see README → My day for phone tests.
+
 ## Proposed roadmap — pending validation
 
-- **Phase 18** Expand briefings into morning plans, deadline detection, follow-up tracking, evening reviews and opt-in routines. Show the source and allow correction or dismissal.
 - **Phase 19** Prioritize offline Tamil, English and Tanglish speech, pause handling and fewer repeated wakes. Benchmark local AI, private document retrieval and editable memory on OPPO CPH2729 (8 GB physical RAM). Measure latency, missed words, false activations, battery and heat before choosing models.
 - **Phases 20–25** Add secretary workflows across email, calendar and documents, delegated tasks, business and personal routines, cross-app automation and personalization. Example goal “Follow up on this quotation Friday if nobody replies.” Track the thread, recheck replies, draft once, request approval and record the outcome. Surface blocked steps and support cancellation.
 

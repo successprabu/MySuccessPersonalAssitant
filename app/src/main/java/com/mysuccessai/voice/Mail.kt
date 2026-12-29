@@ -26,7 +26,7 @@ object MailStore {
     }
     fun posted(ctx: Context, sbn: StatusBarNotification) {
         if (sbn.packageName != OfficeRules.GMAIL || !prefs(ctx).getBoolean("enabled",false)) return
-        remove(sbn.key)
+        val previous=items.remove(sbn.key)
         val n = sbn.notification
         if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 || n.category != null && n.category != Notification.CATEGORY_EMAIL && n.category != Notification.CATEGORY_MESSAGE) return
         val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
@@ -34,7 +34,7 @@ object MailStore {
         val long = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty()
         val body = if (long.contains(short)) long else listOf(short,long).filter { it.isNotBlank() }.joinToString("\n")
         if (title.isBlank()) return
-        add(Preview(sbn.key,"Gmail",title.take(150),body.take(3500),sbn.postTime,n.contentIntent,null))
+        add(Preview(sbn.key,"Gmail",title.take(150),body.take(3500),sbn.postTime,n.contentIntent,null).apply { inherit(previous) })
     }
     fun tracked(ctx: Context): List<Pair<String,String>> {
         val a = JSONArray(prefs(ctx).getString("tracked","[]") ?: "[]")

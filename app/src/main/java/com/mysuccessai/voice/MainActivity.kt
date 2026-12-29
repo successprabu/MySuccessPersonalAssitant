@@ -595,6 +595,9 @@ class MainActivity : Activity() {
             }
         }
         home.addView(metrics,-1,-2)
+        home.addView(action("My day   ·   Plans, requests & routines   ↗") {
+            if (engine==null) { stopReply(); personal.planner() }
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         refreshHome = {
             val now=java.time.LocalDateTime.now()
             date.text=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE  ·  d MMMM")).uppercase()
@@ -1093,8 +1096,15 @@ class MainActivity : Activity() {
         } catch (_: RuntimeException) { hands.reset(); finishSession("Speech service unavailable. Try again.") }
     }
 
+    private val routineCheck=object:Runnable {
+        override fun run() {
+            personal.checkContext()
+            mic.postDelayed(this,300000L)
+        }
+    }
     override fun onResume() {
         super.onResume()
+        mic.postDelayed(routineCheck,1000L)
         if (!callingAllowed()) {
             directSwitch.isChecked = false
             prefs.edit().putBoolean("direct",false).apply()
@@ -1114,7 +1124,7 @@ class MainActivity : Activity() {
         super.onPostResume()
         val data = intent.data ?: return
         if (!MemoryStore(this).accepts(intent)) return
-        if (data.scheme != "pa" || data.schemeSpecificPart !in listOf("memory/71","memory/72","memory/73")) return
+        if (data.scheme != "pa" || data.schemeSpecificPart !in (71..79).map { "memory/$it" }) return
         intent.data = null
         if (getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
         stopReply()
@@ -1122,6 +1132,10 @@ class MainActivity : Activity() {
             "memory/71" -> personal.due()
             "memory/72" -> personal.brief(false)
             "memory/73" -> personal.brief(true)
+            "memory/74" -> personal.requests()
+            "memory/75","memory/78" -> personal.planner()
+            "memory/76" -> personal.weekly()
+            "memory/77","memory/79" -> personal.brief(false)
         }
     }
 
@@ -1155,6 +1169,7 @@ class MainActivity : Activity() {
         pendingStart = false
         if (engine != null) finishSession("Paused. Tap to speak again.")
         hands.detach()
+        mic.removeCallbacks(routineCheck)
         super.onPause()
     }
 }

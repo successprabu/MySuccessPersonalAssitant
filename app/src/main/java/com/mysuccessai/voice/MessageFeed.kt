@@ -14,6 +14,15 @@ class Preview(val key: String, val source: String, val title: String, val body: 
               val address: String = "", val subject: String = "") {
     val important = MessageRules.important(body)
     var reviewed = false
+    var dismissed = false
+    var alerted = false
+    var firstSeen = time
+    fun inherit(old:Preview?) {
+        if (old==null || old.title!=title || old.body!=body || old.source!=source || old.subject!=subject) return
+        dismissed=old.dismissed
+        alerted=old.alerted
+        firstSeen=old.firstSeen
+    }
 }
 
 // Android dispatches notification callbacks and UI interactions on the main thread.
@@ -59,6 +68,7 @@ object MessageFeed {
         }
         val item = Preview(sbn.key,source,title.take(120),body.take(2000),sbn.postTime,n.contentIntent,action)
         val repeated = previous?.title == item.title && previous.body == item.body
+        item.inherit(previous)
         if (repeated) item.reviewed = previous!!.reviewed
         items[item.key] = item
         if (items.size > 80) items.values.minByOrNull { it.time }?.let { remove(it.key) }

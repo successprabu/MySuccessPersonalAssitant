@@ -80,10 +80,10 @@ class CallListener : NotificationListenerService() {
     }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (connected && sbn.packageName == OfficeRules.GMAIL) {
-            runCatching { MailStore.posted(this,sbn) }
+            runCatching { MailStore.posted(this,sbn); Suggestions.alert(this,sbn.key) }
             return
         }
-        if (connected) runCatching { MessageFeed.posted(this,sbn) }
+        if (connected) runCatching { MessageFeed.posted(this,sbn); Suggestions.alert(this,sbn.key) }
         if (!connected || sbn.packageName != getSystemService(TelecomManager::class.java)?.defaultDialerPackage) return
         val n = sbn.notification
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return

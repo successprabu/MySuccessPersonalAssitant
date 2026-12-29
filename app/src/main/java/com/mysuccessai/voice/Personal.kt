@@ -56,7 +56,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             "Remember something","Search or ask a question","Browse & edit memories",
             "Add reminder or commitment","Pending commitments","Birthdays & anniversaries",
             "Morning briefing","Evening briefing","Daily alerts  •  "+(if (store.daily) "On" else "Off"),
-            "Clear all personal memory","Contact aliases","Add contact alias","Review last name correction")) { index ->
+            "Clear all personal memory","Contact aliases","Add contact alias","Review last name correction","My day","Manage routines")) { index ->
             when(index) {
                 0 -> edit(Memory(""))
                 1 -> question()
@@ -65,17 +65,19 @@ class Personal(private val host: Activity, private val agenda: Agenda,
                 4 -> tasks()
                 5 -> browse(list.filter { it.kind.annual },true)
                 6,7 -> brief(index==7)
-                8 -> dialog("Daily alerts").setMessage("Show private prompts around 7 AM and 8 PM local time. Tap one to review. Android may delay notifications.")
+                8 -> dialog("Daily alerts").setMessage("Toggle both plan prompts at ${store.time(72)} and ${store.time(73)}. Change times in Manage routines. Tap one to review. Android may delay notifications.")
                     .setPositiveButton(if (store.daily) "Disable" else "Enable") { _,_ ->
                         store.daily = !store.daily
                         if (store.daily) permission()
                         toast(if (store.daily) "Daily prompts enabled" else "Daily prompts off")
                     }.display()
+                13 -> planner()
+                14 -> routines()
                 10 -> browse(list.filter { it.kind==Kind.ALIAS })
                 11 -> edit(Memory("",Kind.ALIAS))
                 12 -> suggestion?.let { edit(it) } ?: toast("No recent correction to review")
-                9 -> dialog("Delete all personal memories?").setMessage("This also cancels your personal reminders and briefing prompts. Mail follow-ups are separate.")
-                    .setPositiveButton("Delete all") { _,_ -> if (save(emptyList())) { store.daily=false; suggestion=null; toast("Personal memory cleared") } }.display()
+                9 -> dialog("Delete all personal memories?").setMessage("This also cancels your personal reminders and all routines including any saved area. Mail follow-ups are separate.")
+                    .setPositiveButton("Delete all") { _,_ -> if (save(emptyList())) { store.clearRoutines(); suggestion=null; toast("Personal memory cleared") } }.display()
             }
         }
     }
@@ -96,10 +98,10 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         else d.setItems(list.map { it.description(now) }.toTypedArray()) { _,i ->
             val row = list[i]
             if (row.kind != Kind.TASK) edit(row)
-            else menu("Commitment",listOf(if (row.done) "Reopen" else "Mark complete","Edit or delete")) {
+            else menu("Commitment",listOf(if (row.done) "Reopen" else if (row.repeat==Repeat.ONCE) "Mark complete" else "Complete & schedule next","Edit or delete")) {
                 if (it==1) edit(row) else {
                     val all = rows() ?: return@menu
-                    if (save(all.map { m -> if (m.id==row.id) m.copy(done=!m.done) else m })) toast("Updated")
+                    if (save(all.map { m -> if (m.id==row.id) m.toggle(LocalDateTime.now()) else m })) toast("Updated")
                 }
             }
         }
@@ -123,6 +125,16 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,Kind.values().map { it.label })
             setSelection(record.kind.ordinal)
         }
+        val frequency=Spinner(host).apply {
+            adapter=ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,Repeat.values().map { "Commitment · "+it.label })
+            setSelection(record.repeat.ordinal)
+        }
+        kind.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent:AdapterView<*>?) {}
+            override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) {
+                frequency.visibility=if (position==Kind.TASK.ordinal) View.VISIBLE else View.GONE
+            }
+        }
         var due = record.due
         val dateButton = Button(host).apply { isAllCaps=false }
         fun refresh() {
@@ -140,10 +152,10 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         }
         val remove = Button(host).apply { text="Remove date"; isAllCaps=false; setOnClickListener { due=null; refresh() } }
         val hints = TextView(host).apply {
-            text=if (record.kind==Kind.ALIAS) "Enter nickname means contact name, for example Mum means Anita Kumar. Use the full name saved in Contacts. Calls using this shortcut require confirmation." else "Birthdays and anniversaries repeat yearly. Dated commitments notify once. Other notes have no date. Avoid passwords, payment details and verification codes."
+            text=if (record.kind==Kind.ALIAS) "Enter nickname means contact name, for example Mum means Anita Kumar. Use the full name saved in Contacts. Calls using this shortcut require confirmation." else "Birthdays and anniversaries repeat yearly. Mark a repeating task complete to schedule its next alert. Other notes have no date. Avoid passwords, payment details and verification codes."
             setPadding(20,14,20,14)
         }
-        for (v in listOf(kind,content,dateButton,remove,hints)) box.addView(v,-1,-2)
+        for (v in listOf(kind,content,frequency,dateButton,remove,hints)) box.addView(v,-1,-2)
         val builder = dialog(if (exists) "Edit memory" else "Save on this phone?").setView(ScrollView(host).apply { addView(box) })
             .setPositiveButton("Save",null)
         if (exists) builder.setNeutralButton("Delete") { _,_ ->
@@ -157,6 +169,10 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             val category = Kind.values()[kind.selectedItemPosition]
             if (value.isBlank()) { content.error="Enter some text"; return@setOnClickListener }
             val date = if (category.annual || category == Kind.TASK) due else null
+            val cadence=if (category==Kind.TASK) Repeat.values()[frequency.selectedItemPosition] else Repeat.ONCE
+            if (cadence!=Repeat.ONCE && (date==null || (cadence==Repeat.WEEKDAYS && date.dayOfWeek.value>5))) {
+                toast("Select a start date and time matching the repeat schedule."); return@setOnClickListener
+            }
             if (category.annual && date==null) { toast("Select the date and time first."); return@setOnClickListener }
             if (category==Kind.TASK && date!=null && date<=LocalDateTime.now() && date!=record.due) {
                 toast("Select a future time."); return@setOnClickListener
@@ -170,8 +186,9 @@ class Personal(private val host: Activity, private val agenda: Agenda,
                     content.error="Alias already exists. Edit the saved entry."; return@setOnClickListener
                 }
             }
-            val updated = record.copy(text=value,kind=category,due=date,
+            val updated = record.copy(text=value,kind=category,due=date,repeat=cadence,
                 done=record.done && category==Kind.TASK && date==record.due,
+                completed=record.completed.takeIf { category==Kind.TASK && date==record.due },
                 notified=record.notified.takeIf { date==record.due && category==record.kind })
             if (all.any { it.id!=record.id && it.kind==category && it.text.equals(value,true) && it.due==date }) {
                 toast("Already saved."); return@setOnClickListener
@@ -206,6 +223,123 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         if (mode()==Mode.PHONE) speak(facts.joinToString("\n").take(3500))
     }
 
+    private val contextChecks=RoutineContext(host,store)
+    fun checkContext() = contextChecks.check()
+
+    fun planner() {
+        val all=rows() ?: return
+        val now=LocalDateTime.now()
+        val open=all.filter { it.kind==Kind.TASK && !it.done }
+        val late=open.count { it.due?.isBefore(now)==true }
+        val requests=Suggestions.rows(all).size
+        menu("My day  ·  $late overdue",listOf("Morning plan","Evening review",
+            "Review requests  ·  $requests","Tasks & follow-ups  ·  ${open.size}",
+            "Add a commitment","Weekly review","Manage routines","Missed call follow-ups","Tracked mail")) {
+            when(it) {
+                0,1 -> brief(it==1)
+                2 -> requests()
+                3 -> tasks()
+                4 -> edit(Memory("",Kind.TASK))
+                5 -> weekly()
+                6 -> routines()
+                7 -> {
+                    val names=CallStore(host).rows().filter { it.missed }.map { it.name }.distinct()
+                    if (names.isEmpty()) toast("No missed call alerts captured today.")
+                    else menu("Create a callback task",names) { i -> edit(Memory("Missed call · Call back "+names[i],Kind.TASK)) }
+                }
+                8 -> tracked()
+            }
+        }
+    }
+
+    private fun tracked() {
+        val saved=MailStore.tracked(host)
+        if (saved.isEmpty()) return toast("Use Track follow-up on a mail item first.")
+        menu("Tracked mail",saved.map { it.second }) { i ->
+            val item=saved[i]
+            menu(item.second,listOf("Create a separate reminder","Finish mail tracking")) {
+                if (it==0) edit(Memory("Mail · "+item.second,Kind.TASK))
+                else MailStore.save(host,MailStore.tracked(host).filterNot { row -> row.first==item.first })
+            }
+        }
+    }
+
+    fun requests() {
+        val items=Suggestions.rows(rows() ?: return)
+        if (items.isEmpty()) {
+            dialog("No suggestions").setMessage("Only available previews are checked. Enable Messages or Mail previews and notification access. Removed previews may disappear.").display()
+            return
+        }
+        menu("Review requests",items.map { c ->
+            listOfNotNull(c.proposal.reason,c.proposal.date,c.proposal.time).joinToString(" · ")+"\n"+c.source
+        }) { i ->
+            val c=items[i]
+            val p=c.item
+            fun available()=unlocked() && !p.dismissed && (MessageFeed.current(p) || MailStore.current(p))
+            if (!available()) { toast("Preview expired"); return@menu }
+            val guess=c.proposal
+            val whenText=listOfNotNull(guess.date,guess.time).joinToString(" ").ifEmpty { "No clear date or time" }
+            val due=guess.due?.takeIf { it>LocalDateTime.now() }
+            val note=if (due==null) "Choose a future date and time for an alert." else "Check the suggested time before saving."
+            dialog(c.source).setMessage(p.subject+"\n"+p.body.take(750)+"\n\n"+guess.reason+" · "+whenText+"\n"+note)
+                .setNeutralButton("Dismiss") { _,_ -> if (available()) { p.dismissed=true; requests() } }
+                .setPositiveButton("Review task") { _,_ ->
+                    if (available()) edit(Memory(c.source+" · "+p.body.take(180),Kind.TASK,due,id=c.id))
+                    else toast("Preview expired")
+                }.display()
+        }
+    }
+
+    fun weekly() {
+        val all=rows() ?: return
+        val now=LocalDateTime.now()
+        val week=now.toLocalDate().minusDays(6)
+        val done=all.filter { it.kind==Kind.TASK && it.completed?.toLocalDate()?.let { d -> d>=week && d<=now.toLocalDate() }==true }
+        val open=all.filter { it.kind==Kind.TASK && !it.done }.sortedBy { it.due ?: LocalDateTime.MAX }
+        val text=listOf("Tasks completed in 7 days · ${done.size}")+done.take(5).map { it.text }+
+            "Still open · ${open.size}"+open.take(6).map { PlannerRules.group(it,now)+" · "+it.description(now) }+
+            ("Mail follow-ups · "+MailStore.tracked(host).size)
+        val body=text.joinToString("\n")
+        dialog("Weekly review").setMessage(body).setPositiveButton("Review tasks") { _,_ -> tasks() }.display()
+        speak(body.take(3500))
+    }
+
+    fun routines() {
+        if (!unlocked()) return
+        val ids=store.routines.keys.toList()
+        val notes=mapOf(
+            72 to "Every day · Today's plan",73 to "Every day · Unfinished work and tomorrow",
+            74 to "Check incoming message and email previews locally. Private alerts at most every 15 minutes. Enable previews separately.",
+            75 to "Monday to Friday · Check open work and follow-ups",76 to "Fridays · Last seven days",
+            77 to "When Bluetooth audio is connected, prompt to review your day.",
+            78 to "Save your current approximate location encrypted on this phone. Prompt to review tasks within 3 km using a recent location. Disabling deletes the saved area.",
+            79 to "Check visible calendars for meetings starting within 30 minutes and prompt to review your plan.")
+        menu("Private routine prompts",ids.map { id ->
+            val state=if (!store.enabled(id)) "Off" else if (id in store.times) store.time(id).toString() else "On"
+            store.routines[id]+"  ·  "+state
+        }) { i ->
+            val id=ids[i]
+            val active=store.enabled(id)
+            val info=if (id>=77) " Checked while MySuccess PA is open, at most one alert per hour." else " Android may delay alerts."
+            fun apply(on:Boolean,time:LocalTime?=null) {
+                if (!unlocked()) return
+                runCatching {
+                    if (on && !contextChecks.enable(id)) return
+                    store.configure(id,on,time)
+                    if (on) permission()
+                    toast(if (on) "Routine enabled" else "Routine off")
+                }.onFailure { toast("Check routine permissions and try again.") }
+            }
+            val d=dialog(store.routines.getValue(id)).setMessage(notes.getValue(id)+info)
+            if (active) d.setNeutralButton("Disable") { _,_ -> apply(false) }
+            if (id in store.times) d.setPositiveButton(if (active) "Change time" else "Set time") { _,_ ->
+                val t=store.time(id)
+                TimePickerDialog(host,{ _,h,m -> apply(true,LocalTime.of(h,m)) },t.hour,t.minute,false).show()
+            } else if (!active) d.setPositiveButton("Enable") { _,_ -> apply(true) }
+            d.display()
+        }
+    }
+
     fun brief(evening: Boolean) {
         val now = LocalDateTime.now()
         val list = rows() ?: return
@@ -222,14 +356,25 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             if (ta) "நிலுவை பணிகள்: ${pending.size}. முடித்தவை: ${list.count { it.done }}." else "Open tasks: ${pending.size} • Completed: ${list.count { it.done }}",
             if (ta) "தவறிய அழைப்புகள்: $missed. புதிய செய்திகள்: $messages. முக்கிய மின்னஞ்சல்கள்: $important. தொடர் பணிகள்: $follow."
             else "Missed alerts today: $missed • New message previews: $messages • Priority mail: $important • Follow-ups: $follow")
-        lines += pending.take(5).map { it.description(now) }
+        val groups=pending.groupBy { PlannerRules.group(it,now) }
+        val suggestions=Suggestions.rows(list)
+        val finished=list.count { it.kind==Kind.TASK && it.completed?.toLocalDate()==now.toLocalDate() }
+        if (evening) lines += if (ta) "இன்று முடித்தவை: $finished" else "Tasks completed today: $finished"
+        lines += groups.entries.joinToString("  ·  ") { it.key+" "+it.value.size }
+        lines += pending.take(5).map { PlannerRules.group(it,now)+" · "+it.description(now) }
+        if (suggestions.isNotEmpty()) {
+            lines += "Requests to review: ${suggestions.size}"
+            lines += suggestions.take(3).map { listOfNotNull(it.source,it.proposal.reason,it.proposal.date,it.proposal.time).joinToString(" · ") }
+        }
+        lines += MailStore.tracked(host).take(3).map { "Mail follow-up · "+it.second }
+        if (evening) lines += pending.filter { it.due?.toLocalDate()==date }.dropWhile { it in pending.take(5) }.take(3).map { "Tomorrow · "+it.description(now) }
         lines += annual.take(5).map { it.description(now) }
         agenda.summary(date) { meetings ->
             if (!unlocked()) return@summary
             lines += if (evening) (if (ta) "நாளைய நிகழ்வுகள்" else "Tomorrow's agenda") else (if (ta) "இன்றைய நிகழ்வுகள்" else "Today's agenda")
             lines += meetings
             val body = lines.joinToString("\n\n")
-            dialog(heading).setMessage(body).setPositiveButton("Tasks") { _,_ -> tasks() }.display()
+            dialog(heading).setMessage(body).setNeutralButton("My day") { _,_ -> planner() }.setPositiveButton("Tasks") { _,_ -> tasks() }.display()
             speak(body.take(3500))
         }
     }
@@ -239,6 +384,11 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         if (CallRules.task(s)!=null) return false
         val entry = MemoryRules.capture(text,LocalDateTime.now())
         when {
+            s in listOf("my day","open planner","open my day","என் நாள்") -> planner()
+            s in listOf("review requests","show deadlines","show requests","review deadlines") -> requests()
+            s in listOf("weekly review","review my week") -> weekly()
+            s=="add routine" || s=="new routine" -> edit(Memory("",Kind.TASK,repeat=Repeat.DAILY))
+            s in listOf("my routines","manage routines","open routines") -> routines()
             s=="show contact aliases" -> browse(rows().orEmpty().filter { it.kind==Kind.ALIAS })
             s=="save that pronunciation" || s=="remember that pronunciation" ->
                 suggestion?.let { edit(it) } ?: toast("No recent correction to review")
@@ -249,7 +399,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             entry!=null -> edit(entry)
             s in listOf("memory","open memory","my memories","நினைவுகள்") -> dashboard()
             s in listOf("pending tasks","my tasks","my reminders","நிலுவை பணிகள்") -> tasks()
-            s in listOf("morning briefing","daily briefing","காலை சுருக்கம்") -> brief(false)
+            s in listOf("morning plan","plan my day","morning briefing","daily briefing","காலை சுருக்கம்") -> brief(false)
             s in listOf("evening briefing","evening review","மாலை சுருக்கம்") -> brief(true)
             s.startsWith("recall ") || s.startsWith("search memory ") || s.startsWith("ask memory ") ->
                 recall(s.substringAfter("memory ").removePrefix("recall "))

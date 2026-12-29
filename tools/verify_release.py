@@ -1,4 +1,4 @@
-"""Check a signed Phase 17 preview with Android build-tools on PATH."""
+"""Check a signed Phase 18 preview with Android build-tools on PATH."""
 import hashlib
 import re
 import subprocess
@@ -22,13 +22,13 @@ certs = run("apksigner", "verify", "--print-certs", apk)
 require("73c7f923c176138a9edd7967e07dbb3a9a189c3a88d9bf8ddc7933e6e0502d58" in certs, "Unexpected preview signer")
 subprocess.run(["zipalign", "-c", "4", apk], check=True)
 info = run("aapt", "dump", "badging", apk)
-for expected in ("package: name='com.mysuccessai.voice.preview'", "versionCode='17'",
-                 "versionName='2.4'", "application-label:'MySuccess PA'",
+for expected in ("package: name='com.mysuccessai.voice.preview'", "versionCode='18'",
+                 "versionName='2.5'", "application-label:'MySuccess PA'",
                  "sdkVersion:'26'", "targetSdkVersion:'35'"):
     require(expected in info, "Missing " + expected)
 require("application-debuggable" not in info, "Debug build")
 allowed = {"android.permission." + p for p in """
-RECORD_AUDIO WRITE_SETTINGS CALL_PHONE CAMERA READ_CONTACTS MODIFY_AUDIO_SETTINGS INTERNET READ_CALENDAR
+RECORD_AUDIO WRITE_SETTINGS CALL_PHONE CAMERA READ_CONTACTS MODIFY_AUDIO_SETTINGS INTERNET ACCESS_COARSE_LOCATION READ_CALENDAR
 POST_NOTIFICATIONS RECEIVE_BOOT_COMPLETED FOREGROUND_SERVICE FOREGROUND_SERVICE_MICROPHONE
 WAKE_LOCK BLUETOOTH BLUETOOTH_CONNECT""".split()}
 allowed.add("com.android.alarm.permission.SET_ALARM")
