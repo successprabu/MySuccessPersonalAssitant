@@ -1,0 +1,243 @@
+package com.mysuccessai.voice
+
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.*
+import android.view.*
+import android.widget.*
+
+class MainActivity : Activity() {
+    private val prefs by lazy { getPreferences(MODE_PRIVATE) }
+    private var tamil = false
+    private var engine: SpeechRecognizer? = null
+    private var finishingSpeech = false
+    private var pendingStart = false
+    private lateinit var mic: ImageButton
+    private lateinit var status: TextView
+    private lateinit var transcript: TextView
+    private lateinit var english: Button
+    private lateinit var tamilButton: Button
+    private lateinit var settings: Button
+    private lateinit var clear: Button
+    private val mint = "#5FE4CB"
+    private val ink = "#081827"
+    private val muted = "#AEC3D5"
+    private val card = "#132B40"
+    private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
+    private fun shape(color: String, radius: Int = 24) = GradientDrawable().apply {
+        setColor(Color.parseColor(color))
+        cornerRadius = dp(radius).toFloat()
+    }
+    private fun column() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+    }
+    private fun label(s: String, size: Int, color: String) = TextView(this).apply {
+        text = s
+        textSize = size.toFloat()
+        setTextColor(Color.parseColor(color))
+        gravity = Gravity.CENTER
+        setPadding(0,dp(6),0,dp(6))
+    }
+    private fun action(s: String, click: () -> Unit) = Button(this).apply {
+        text = s
+        isAllCaps = false
+        background = shape(card)
+        setTextColor(Color.parseColor(mint))
+        setOnClickListener { click() }
+    }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        tamil = prefs.getBoolean("tamil", false)
+        val scroll = ScrollView(this)
+        scroll.setBackgroundColor(Color.parseColor(ink))
+        scroll.setOnApplyWindowInsetsListener { v, i ->
+            v.setPadding(0, i.systemWindowInsetTop, 0, i.systemWindowInsetBottom)
+            i
+        }
+        val root = column()
+        root.setPadding(dp(22), dp(24), dp(22), dp(24))
+        scroll.addView(root)
+        setContentView(scroll)
+        root.addView(label("M Y S U C C E S S", 13, mint))
+        root.addView(label("Voice assistant", 30, "#FFFFFF"))
+        val languages = LinearLayout(this).apply {
+            background = shape(card)
+            setPadding(dp(4),dp(4),dp(4),dp(4))
+        }
+        english = action("English") { choose(false) }
+        tamilButton = action("தமிழ்") { choose(true) }
+        for (b in listOf(english, tamilButton)) languages.addView(b, LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(languages, LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(18),0,dp(26)) })
+        val ring = FrameLayout(this).apply { background = shape("#123C48",100) }
+        mic = ImageButton(this).apply {
+            setImageResource(R.drawable.mic)
+            setOnClickListener {
+                when {
+                    engine == null -> requestSpeech()
+                    finishingSpeech -> finishSession("Cancelled")
+                    else -> {
+                        waiting()
+                        engine?.stopListening()
+                    }
+                }
+            }
+        }
+        ring.addView(mic, FrameLayout.LayoutParams(dp(108),dp(108),Gravity.CENTER))
+        root.addView(ring,dp(136),dp(136))
+        status = label("",17,"#FFFFFF").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        root.addView(status)
+        settings = action("Open app settings") {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+        settings.visibility = View.GONE
+        root.addView(settings)
+        val panel = column().apply {
+            background = shape(card)
+            setPadding(dp(18),dp(12),dp(18),dp(12))
+        }
+        panel.addView(label("TRANSCRIPT",12,mint))
+        transcript = label("",21,"#FFFFFF").apply {
+            minHeight = dp(84)
+            setHintTextColor(Color.parseColor(muted))
+        }
+        panel.addView(transcript,-1,-2)
+        clear = action("Clear") { transcript.text = ""; clear.isEnabled = false }
+        panel.addView(clear)
+        root.addView(panel,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
+        root.addView(label("Transcription only • No commands run",14,mint))
+        root.addView(label("Your speech service may process audio online. This app saves no recordings or transcripts.",13,muted))
+        choose(tamil)
+    }
+
+    private fun choose(value: Boolean) {
+        tamil = value
+        prefs.edit().putBoolean("tamil", value).apply()
+        for (b in listOf(english, tamilButton)) {
+            val selected = (b === tamilButton) == value
+            b.background = shape(if (selected) mint else card)
+            b.setTextColor(Color.parseColor(if (selected) ink else muted))
+            b.isSelected = selected
+        }
+        transcript.hint = if (tamil) "இன்று ஒரு நல்ல நாள்" else "Try saying “Today is a good day”"
+        finishSession(if (tamil) "பேச மைக்கைத் தொடவும்" else "Tap the mic to speak")
+    }
+
+    private fun requestSpeech() {
+        settings.visibility = View.GONE
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
+        else listen()
+    }
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
+        super.onRequestPermissionsResult(code,names,grants)
+        if (code != 1) return
+        if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            if (hasWindowFocus()) listen() else pendingStart = true
+        } else {
+            status.text = "Allow microphone access to speak."
+            settings.visibility = View.VISIBLE
+        }
+    }
+
+    override fun onWindowFocusChanged(focus: Boolean) {
+        super.onWindowFocusChanged(focus)
+        if (focus && pendingStart) { pendingStart = false; listen() }
+    }
+
+    private val timeout = Runnable { finishSession("Timed out. Tap to retry.") }
+    private fun waiting() {
+        finishingSpeech = true
+        status.text = "Processing… Tap to cancel"
+        mic.contentDescription = "Cancel"
+        mic.removeCallbacks(timeout)
+        mic.postDelayed(timeout, 12000)
+    }
+
+    private fun finishSession(message: String) {
+        val old = engine
+        engine = null
+        old?.destroy()
+        mic.removeCallbacks(timeout)
+        finishingSpeech = false
+        mic.background = shape(mint,100)
+        mic.contentDescription = "Start listening"
+        english.isEnabled = true
+        tamilButton.isEnabled = true
+        clear.isEnabled = transcript.text.isNotEmpty()
+        status.text = message
+    }
+
+    private fun listen() {
+        if (engine != null) return
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.text = "Enable a speech recognition service on this phone."
+            return
+        }
+        try {
+            val session = SpeechRecognizer.createSpeechRecognizer(this)
+            engine = session
+            english.isEnabled = false
+            tamilButton.isEnabled = false
+            clear.isEnabled = false
+            transcript.text = ""
+            status.text = "Starting microphone…"
+            mic.background = shape("#FFB885",100)
+            mic.contentDescription = "Stop listening"
+            mic.postDelayed(timeout,30000)
+            session.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (engine === session && !finishingSpeech)
+                        status.text = if (tamil) "கேட்கிறேன்… நிறுத்தத் தொடவும்" else "Listening… Tap to stop"
+                }
+                override fun onEndOfSpeech() { if (engine === session) waiting() }
+                private fun show(result: Bundle?): Boolean {
+                    val line = result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()?.trim().orEmpty()
+                    if (line.isNotEmpty()) transcript.text = line
+                    return line.isNotEmpty()
+                }
+                override fun onPartialResults(result: Bundle?) { if (engine === session) show(result) }
+                override fun onResults(result: Bundle?) {
+                    if (engine === session)
+                        finishSession(if (show(result)) "Tap to speak again" else "No final result. Try again.")
+                }
+                override fun onError(code: Int) {
+                    if (engine !== session) return
+                    finishSession(when(code) {
+                        1,2 -> "Check your internet connection and retry."
+                        3,8 -> "Microphone or speech service busy. Try again."
+                        6,7 -> "No speech recognized. Tap and try again."
+                        9 -> "Check microphone permissions."
+                        12,13 -> "Language unavailable. Check speech language packs."
+                        else -> "Speech service error ($code). Tap to retry."
+                    })
+                }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(value: Float) {}
+                override fun onBufferReceived(data: ByteArray?) {}
+                override fun onEvent(type: Int, data: Bundle?) {}
+            })
+            session.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (tamil) "ta-IN" else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
+            })
+        } catch (_: RuntimeException) { finishSession("Speech service unavailable. Try again.") }
+    }
+
+    override fun onPause() {
+        pendingStart = false
+        if (engine != null) finishSession("Paused. Tap to speak again.")
+        super.onPause()
+    }
+}
