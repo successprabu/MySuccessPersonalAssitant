@@ -19,6 +19,16 @@ class VoiceNavigation : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
 
+    fun global(op:Op):Boolean {
+        if (WakeService.current==null || getSystemService(KeyguardManager::class.java).isDeviceLocked ||
+            !getSystemService(PowerManager::class.java).isInteractive) return false
+        return when(op) {
+            Op.HOME -> performGlobalAction(GLOBAL_ACTION_HOME)
+            Op.BACK -> performGlobalAction(GLOBAL_ACTION_BACK)
+            Op.RECENTS -> performGlobalAction(GLOBAL_ACTION_RECENTS)
+            else -> false
+        }
+    }
     fun navigate(home: Boolean): Boolean {
         if (WakeService.current == null || getSystemService(KeyguardManager::class.java).isDeviceLocked ||
             !getSystemService(PowerManager::class.java).isInteractive) return false

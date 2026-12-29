@@ -8,7 +8,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.view.WindowManager
 
-class AssistantActions(private val host: Activity, private val messages: Messages,
+class AssistantActions(private val host: MainActivity, private val messages: Messages,
                        private val speech: () -> TextToSpeech?, private val speak: () -> Boolean,
                        private val follow: () -> Unit, private val show: (String) -> Unit) {
     private var generation = 0
@@ -67,20 +67,32 @@ class AssistantActions(private val host: Activity, private val messages: Message
     private fun whatsapp() {
         if (!openPackage("com.whatsapp") && !openPackage("com.whatsapp.w4b")) show("WhatsApp unavailable.")
     }
-    private fun open(name: String) {
+    fun open(name: String, alternatives:List<String> = emptyList()) {
+        if (!unlocked()) return
         if (name == "whatsapp") return whatsapp()
         val pm = host.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val matches = pm.queryIntentActivities(launcher,0).filter {
-            it.loadLabel(pm).toString().trim().replace(" ","").equals(name.replace(" ",""),true)
-        }.map { it.activityInfo.packageName }.distinct()
-        when(matches.size) {
-            0 -> show("No app found. Say the name shown on your home screen.")
-            1 -> if (!openPackage(matches.first())) show("Could not open that app.")
-            else -> AlertDialog.Builder(host).setTitle("Choose an app").setItems(matches.toTypedArray()) { _,i ->
-                if (unlocked()) openPackage(matches[i])
-            }.show()
+        val apps = pm.queryIntentActivities(launcher,0).map {
+            it.loadLabel(pm).toString().trim() to it.activityInfo.packageName
+        }.distinct()
+        val primary=DeviceRules.labelKey(name)
+        val exact=apps.filter { DeviceRules.labelKey(it.first)==primary }
+        val matches=if (exact.isNotEmpty()) exact else {
+            val keys=(listOf(name)+alternatives).map(DeviceRules::labelKey)
+            apps.filter { DeviceRules.labelKey(it.first) in keys }.ifEmpty {
+                ContactMatch.candidates(listOf(name)+alternatives,apps)
+            }
         }
+        fun launchIndex(index:Int) {
+            if (unlocked() && !openPackage(matches[index].second)) show("Could not open that app.")
+        }
+        if (matches.isEmpty()) return show("No app found. Say the name shown on your home screen.")
+        if (exact.size==1) return launchIndex(0)
+        if (matches.size<=3 && matches.map { it.first }.distinct().size==matches.size &&
+            host.chooseApp(matches.map { it.first },::launchIndex)) return
+        AlertDialog.Builder(host).setTitle("Choose an app").setItems(matches.map { it.first+" • "+it.second }.toTypedArray()) { _,i ->
+            launchIndex(i)
+        }.show()
     }
     private fun youtube(video: Request.Video) {
         val pkg = "com.google.android.youtube"

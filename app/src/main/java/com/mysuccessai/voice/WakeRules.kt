@@ -2,10 +2,10 @@ package com.mysuccessai.voice
 
 import org.json.JSONObject
 
-enum class WakeAction { WAKE, TIME, BATTERY, STOP, OPEN, HOME }
+enum class WakeAction { WAKE, TIME, BATTERY, STOP, OPEN, HOME, BACK, RECENTS, CONTROL, DOWN, UP, SEARCH, PAUSE, PLAY, NEXT, PREVIOUS }
 
 object WakeRules {
-    const val GRAMMAR = """["hey success","hey success what time is it","hey success battery level","hey success stop listening","hey success open assistant","hey success go home","hey success close app","hey success close you tube","hey success close whats app","[unk]"]"""
+    const val GRAMMAR = """["hey success","hey success what time is it","hey success battery level","hey success stop listening","hey success open assistant","hey success go home","hey success close app","hey success close you tube","hey success close whats app","hey success go back","hey success recent apps","hey success control","hey success scroll down","hey success scroll up","hey success tap search","hey success pause music","hey success resume music","hey success next song","hey success previous song","hey success next track","hey success previous track","do not","don't","never","cancel","[unk]"]"""
     fun detect(result: String): WakeAction? {
         val json = runCatching { JSONObject(result) }.getOrNull() ?: return null
         val words = json.optJSONArray("result") ?: return null
@@ -16,6 +16,16 @@ object WakeRules {
             if (score !in 0.76..1.0) return null
         }
         return when(text) {
+            "hey success go back" -> WakeAction.BACK
+            "hey success recent apps" -> WakeAction.RECENTS
+            "hey success control" -> WakeAction.CONTROL
+            "hey success scroll down" -> WakeAction.DOWN
+            "hey success scroll up" -> WakeAction.UP
+            "hey success tap search" -> WakeAction.SEARCH
+            "hey success pause music" -> WakeAction.PAUSE
+            "hey success resume music" -> WakeAction.PLAY
+            "hey success next song","hey success next track" -> WakeAction.NEXT
+            "hey success previous song","hey success previous track" -> WakeAction.PREVIOUS
             "hey success" -> WakeAction.WAKE
             "hey success open assistant" -> WakeAction.OPEN
             "hey success go home", "hey success close app", "hey success close you tube", "hey success close whats app" -> WakeAction.HOME

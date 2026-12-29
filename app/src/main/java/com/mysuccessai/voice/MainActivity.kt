@@ -254,6 +254,12 @@ class MainActivity : Activity() {
         return askChoice(prompt,rows.size,select=select)
     }
 
+    fun chooseApp(labels:List<String>,launch:(Int)->Unit):Boolean {
+        val prompt=if (labels.size==1) "Open ${labels.first()}? Say yes or no."
+            else labels.mapIndexed { i,l -> "${i+1}. $l" }.joinToString(". ")+". Say the number or cancel."
+        return askChoice(prompt,labels.size,labels.size==1,launch)
+    }
+
     private fun askChoice(prompt: String, count: Int, explicitYes: Boolean = false, select: (Int) -> Unit): Boolean {
         if (!hasWindowFocus() || !spoken.isChecked || !commands.isChecked || mode!=Mode.PHONE ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) return false
@@ -379,18 +385,26 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun respond(text: String, alternatives: List<String> = emptyList()) {
+    private fun respond(text: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
         if (personal.handle(text)) return
         if (mode == Mode.PHONE) {
             val phrase = NaturalLanguage.normalize(text)
+            DeviceRules.parse(text)?.let { status.text=DeviceControls.apply(this,it); return }
             IntentPlanner.localFacts(phrase)?.let { facts(it); return }
             IntentPlanner.ordinal(phrase)?.let { assistant.choose(it); return }
             IntentPlanner.priority(phrase)?.let { assistant.priority(it); return }
             OfficeRules.task(phrase)?.let { mail.handle(it); return }
             if (calls.handle(phrase)) return
-            AssistantRules.parse(text)?.let { assistant.run(it); return }
+            AssistantRules.parse(text)?.let {
+                if (it is Request.Launch) assistant.open(it.name,appAlternatives)
+                else assistant.run(it)
+                return
+            }
             MessageRules.route(phrase)?.let { messages.show(it); return }
+            if (Commands.parse(phrase) is Command.Hint) {
+                DeviceRules.appName(phrase)?.let { assistant.open(it,appAlternatives); return }
+            }
             val now = java.util.Date()
             val locale = Locale.forLanguageTag(if (tamil) "ta-IN" else "en-IN")
             val local = when(phrase) {
@@ -508,6 +522,12 @@ class MainActivity : Activity() {
         }
         move(toggles,preferences)
         move(directSwitch,preferences)
+        preferences.addView(action("Screen controls • Choose apps") { ScreenControl.configure(this) },-1,-2)
+        preferences.addView(label("Enable Screen controls in Accessibility. In a selected app say “Hey Success scroll down” or “Hey Success control”, wait for the beep and say “tap Search”.",14,muted),-1,-2)
+        preferences.addView(action("On-device speech • Language packs") {
+            runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+                .onFailure { status.text="Open speech settings on your phone." }
+        },-1,-2)
         preferences.addView(Switch(this).apply {
             text="AI commands • Laptop"
             minHeight=dp(54)
@@ -771,6 +791,9 @@ class MainActivity : Activity() {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Tap the mic, then say")
                 .setMessage(listOf(
+                    "Media volume 35 percent  ·  Brightness 60 percent",
+                    "Pause music  ·  Next song  ·  Navigate to Chennai",
+                    "While another app is visible during hands-free, say Hey Success go back, Hey Success recent apps or Hey Success pause music.",
                     "Open Spotify  ·  Open WhatsApp and read unread messages",
                     "Read my latest SMS  ·  Reply saying I will call later",
                     "Send SMS saying I’m on my way  ·  Draft WhatsApp message saying Hello",
@@ -824,6 +847,30 @@ class MainActivity : Activity() {
         transcript.hint = if (tamil) "யூடியூப் திற" else "Try saying “Open YouTube”"
         if (mode != Mode.PHONE) transcript.hint = if (tamil) "ஒரு கேள்வி கேளுங்கள்" else "Ask a question"
         finishSession(if (tamil) "பேச மைக்கைத் தொடவும்" else "Tap the mic to speak")
+    }
+
+    private var hints=emptyList<String>()
+    private fun loadHints() {
+        if (android.os.Build.VERSION.SDK_INT<33) return
+        Thread {
+            val names=linkedSetOf<String>()
+            runCatching {
+                if (checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED) {
+                    val people=android.provider.ContactsContract.Contacts.CONTENT_URI
+                    contentResolver.query(people,arrayOf("display_name"),"has_phone_number=1",null,"starred DESC, display_name ASC")?.use { cursor ->
+                        while (names.size<100 && cursor.moveToNext()) {
+                            val name=cursor.getString(0)?.trim() ?: continue
+                            if (name.length in 2..55 && name.any(Char::isLetter)) names.add("call $name")
+                        }
+                    }
+                }
+            }
+            runCatching {
+                packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
+                    .take(80).forEach { names.add("open "+it.loadLabel(packageManager).toString().take(55)) }
+            }
+            runOnUiThread { if (!isDestroyed) hints=names.toList() }
+        }.start()
     }
 
     private fun requestSpeech() {
@@ -938,6 +985,7 @@ class MainActivity : Activity() {
             mic.postDelayed(timeout,30000)
             session.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: Bundle?) {
+                    if (engine === session && !finishingSpeech) hands.signalReady()
                     if (engine === session && !finishingSpeech)
                         status.text = if (tamil) "கேட்கிறேன்… நிறுத்தத் தொடவும்" else "Listening… Tap to stop"
                 }
@@ -953,18 +1001,20 @@ class MainActivity : Activity() {
                     if (engine !== session) return
                     val decision = if (confirming) confirmation else null
                     val finalText = show(result)
-                    val names = result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(4).mapNotNull {
+                    val names = result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(7).mapNotNull {
                         (Commands.parse(NaturalLanguage.normalize(it)) as? Command.Person)?.takeIf { person -> person.call }?.name
                     }
                     finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
                     if (finalText && hasWindowFocus() && !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked &&
                         !hands.intercept(transcript.text.toString())) {
                         if (decision != null) decision(transcript.text.toString())
-                        else respond(transcript.text.toString(),names)
+                        else respond(transcript.text.toString(),names,result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            .orEmpty().drop(1).take(7).mapNotNull { DeviceRules.appName(it) })
                     }
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
+                    val retry=!confirming && code in setOf(3,7,8) && mode==Mode.PHONE && commands.isChecked
                     finishSession(when(code) {
                         1,2 -> "Check your internet connection and retry."
                         3,8 -> "Microphone or speech service busy. Try again."
@@ -973,6 +1023,7 @@ class MainActivity : Activity() {
                         12,13 -> "Language unavailable. Check speech language packs."
                         else -> "Speech service error ($code). Tap to retry."
                     })
+                    if (retry) hands.retryOnce()
                 }
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(value: Float) { if (engine === session) stage.volume(value) }
@@ -982,7 +1033,12 @@ class MainActivity : Activity() {
             session.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (tamil) "ta-IN" else "en-IN")
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,5)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,8)
+                if (android.os.Build.VERSION.SDK_INT>=33 && offline && mode==Mode.PHONE && commands.isChecked && !confirming) {
+                    val phrases=if (checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED)
+                        hints else hints.filter { it.startsWith("open ") }
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(phrases))
+                }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
             })
         } catch (_: RuntimeException) { hands.reset(); finishSession("Speech service unavailable. Try again.") }
@@ -997,6 +1053,7 @@ class MainActivity : Activity() {
         if (prefs.getBoolean("expire",false) && SessionPolicy.expired(leftAt,android.os.SystemClock.elapsedRealtime())) endSession()
         leftAt = -1
         hands.attach()
+        loadHints()
         refreshHome()
     }
 

@@ -283,8 +283,50 @@ class WakeService : Service() {
         handler.postDelayed({ awaitFocus(0) },250)
     }
 
+    private val localControl=LocalControl(this)
+    private fun unlocked() = !getSystemService(KeyguardManager::class.java).isDeviceLocked &&
+        getSystemService(PowerManager::class.java).isInteractive
+
+    private fun control(act: DeviceAction?) {
+        if (!unlocked() || inCall()) { resumeWake(); return }
+        val service=ScreenControl.active
+        val target=service?.target()
+        if (service==null || target==null) { say("Select this app in Screen controls first."); return }
+        fun perform(command:DeviceAction?) {
+            if (!running || !held || !unlocked() || inCall()) { resumeWake(); return }
+            val ok=command!=null && service.target()==target && when(command.op) {
+                Op.BACK,Op.HOME,Op.RECENTS -> VoiceNavigation.active?.global(command.op)==true
+                else -> service.perform(target,command)
+            }
+            if (ok) resumeWake(750) else say("No matching control. Try again.")
+        }
+        if (act!=null) { perform(act); return }
+        update("Waiting for on-device speech")
+        handler.postDelayed({
+            if (!running || !held || !unlocked()) { resumeWake(); return@postDelayed }
+            if (!localControl.listen({
+                update("Listening for a screen command")
+                if (audio.ringerMode==AudioManager.RINGER_MODE_NORMAL &&
+                    notices.currentInterruptionFilter==NotificationManager.INTERRUPTION_FILTER_ALL)
+                    runCatching { ToneGenerator(AudioManager.STREAM_MUSIC,35).also { tone ->
+                    tone.startTone(ToneGenerator.TONE_PROP_BEEP,100)
+                    Handler(mainLooper).postDelayed({ tone.release() },300)
+                } }
+            },::perform)) say("Install on-device recognition or use a direct shortcut.")
+        },250)
+    }
     private fun dispatch(action: WakeAction) {
         when(action) {
+            WakeAction.BACK,WakeAction.RECENTS,WakeAction.PAUSE,WakeAction.PLAY,WakeAction.NEXT,WakeAction.PREVIOUS -> {
+                val op=Op.valueOf(action.name)
+                if (!unlocked() || inCall()) { resumeWake(); return }
+                val ok=if (op==Op.BACK || op==Op.RECENTS) VoiceNavigation.active?.global(op)==true else DeviceControls.media(this,op)
+                if (ok) resumeWake(900) else say("Control unavailable")
+            }
+            WakeAction.CONTROL -> control(null)
+            WakeAction.UP -> control(DeviceAction(Op.UP))
+            WakeAction.DOWN -> control(DeviceAction(Op.DOWN))
+            WakeAction.SEARCH -> control(DeviceAction(Op.TAP,"search"))
             WakeAction.OPEN -> openAndListen()
             WakeAction.HOME -> {
                 if (VoiceNavigation.active?.navigate(true) == true) resumeWake(900)
@@ -310,6 +352,7 @@ class WakeService : Service() {
 
     override fun onDestroy() {
         running = false
+        localControl.cancel()
         synchronized(pauseLock) { pauseLock.notifyAll() }
         handler.removeCallbacksAndMessages(null)
         if (current === this) current=null

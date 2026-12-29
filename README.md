@@ -1,8 +1,48 @@
-# MySuccess PA · Phase 14
+# MySuccess PA · Phase 15
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.1
+Android 8+ • Kotlin • Android SDK 35 • version 2.2
 
-Install **MySuccess PA** over the signed 2.0 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed 2.1 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Phase 15 · Phone-only controls
+
+### First setup on an unlocked phone
+
+1. Keep **Phone commands** selected and turn **AI commands • Laptop** off in Setup. Under **Privacy**, enable **Require on-device speech recognition** for strictly local main-mic speech. This requires Android 12+ and a compatible on-device recognizer and language pack. On Android 13+ the app offers that recognizer up to 100 contact name hints (starred first) and 80 launcher names. These hints are never attached to laptop or cloud requests. Some recognizers ignore them. Online services like maps and streaming apps may need internet.
+2. Enable Commands and Speak. For exact contact calls enable **Direct calls • Default SIM**, grant Contacts and Phone, and choose a default calling SIM in Android. Nearby voices may initiate calls. Leave direct calling off until ready.
+3. Enable **Voice navigation** from Setup for Home, Back, Recents and reopening MySuccess PA. Android may limit background activation. If blocked, use the microphone notification.
+4. Optional **Screen controls • Choose apps** is separate. Approve ordinary media or messaging apps and enable **MySuccess PA • Screen controls** in Accessibility. The service has permission to inspect screen content. It requests the active root to check the foreground app and window on a shortcut, only traverses selected apps, and does not save or upload the screen. Keep sensitive apps unchecked. Revoke the service in Android settings to remove access.
+5. Start a timed **Hands-free** session. Wait for “Say Hey Success”. For normal commands say **Hey Success**, pause for the ready sound or Listening indicator, then speak. Automatic phone turns retry once on a busy microphone or no match. The listener must be running, with an unlocked interactive screen for device controls. Stop from the notification or say “Hey Success stop listening”.
+
+### After the wake phrase and pause
+
+- “Open Spotify”, “Switch to Google Maps”, “Call Alex Taylor”. Use the installed app label or contact name. Approximate matches require confirmation. Duplicate labels may require manual choice. Android must expose a launchable activity.
+- “Set media volume to 30 percent”, “Set brightness to 60 percent”, “Auto brightness”. Setting a fixed brightness disables automatic brightness. Grant Modify system settings once if prompted and repeat. Range is 5–100% for brightness and 0–100% for media volume.
+- “Navigate to Chennai”, “Open Bluetooth settings”, “Open Wi-Fi settings”. Check the destination and change wireless settings yourself.
+
+### While another app stays visible
+
+Say a complete phrase without pausing after Success.
+
+| Phrase | Effect |
+| --- | --- |
+| Hey Success close app | Return Home, leaving the process running |
+| Hey Success go back / Hey Success recent apps | Android Back or Recents |
+| Hey Success pause music / Hey Success resume music | Request playback control from the active media session |
+| Hey Success next track / Hey Success previous track | Request track changes |
+| Hey Success scroll down / Hey Success scroll up | Scroll when exactly one visible target supports the action |
+| Hey Success tap search | Activate a uniquely labelled Search control |
+| Hey Success control | Wait for a beep, then say “tap Library”, “tap Subscriptions”, “tap Chats” or another supported navigation label |
+
+For search dictation, focus an empty search box, say “Hey Success control”, wait for the beep, then say “Search for Chennai hotels”. The device needs an on-device recognizer. This fills the search field without submitting. The app must expose an editable search box and an accessible search hint. Other controls require a unique exact label in the navigation vocabulary. No coordinate gestures, arbitrary button tapping, screen recording or automatic purchases, permission grants or message sending. Android and third-party UI differences may require touch. Voice cues depend on audio settings.
+
+### Verification
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
+    java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
+    python3 tools/verify_release.py MySuccess-PA-2.2.apk
+
+On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
 ## Phase 14 · Natural language commands
 
@@ -36,7 +76,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.1.apk
+    python3 tools/verify_release.py MySuccess-PA-2.2.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -48,7 +88,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
 ### Contact recognition
 
-The app requests up to five recognition hypotheses. Only a primary call command can initiate contact lookup. Exact unique calls retain the previous behavior. For uncertain matches the phone ranks contact names locally using edit distance, prefix and phonetic comparisons. Alternatives can suggest candidates but cannot independently trigger direct calling.
+The app requests up to eight recognition hypotheses. Only a primary call command can initiate contact lookup. Exact unique calls retain the previous behavior. For uncertain matches the phone ranks contact names locally using edit distance, prefix and phonetic comparisons. Alternatives can suggest candidates but cannot independently trigger direct calling.
 
 - Try “Call Alex Taylor”, “Connect me to Alex Taylor” or “Alex Taylor ku call pannunga”.
 - For one proposed contact say “Yes”, “ஆம்” or “No”. For two or three options say “first”, “second” or “third”. A plain yes cannot choose between multiple entries. A wrong or missing answer cancels the voice selection. The three-second Cancel window remains before direct calling.
@@ -61,7 +101,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.1.apk
+    python3 tools/verify_release.py MySuccess-PA-2.2.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -103,7 +143,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.1.apk
+    python3 tools/verify_release.py MySuccess-PA-2.2.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -117,7 +157,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.1.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.2.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

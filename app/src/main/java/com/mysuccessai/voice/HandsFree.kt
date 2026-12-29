@@ -60,7 +60,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
         val chat = CheckBox(host).apply { text = "Phone and AI • listen for up to 3 follow-ups" }
         box.addView(TextView(host).apply {
-            text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger commands, including enabled direct calls.\n\nWith Voice navigation enabled and the screen unlocked, say “Hey Success open assistant” or “Hey Success close app”.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
+            text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger commands, including enabled direct calls.\n\nWith Voice navigation enabled and the screen unlocked, try “Hey Success open assistant”, “Hey Success close app” or “Hey Success go back”. Screen controls in selected apps can respond to nearby speech. Say “Hey Success scroll down” or “Hey Success control” and wait for the beep.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
         })
         box.addView(times)
         box.addView(sensitivity)
@@ -117,13 +117,38 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         replyQueued=false
         service?.resumeWake()
     }
+    private var retried=false
+    fun retryOnce() {
+        val s=service ?: return
+        if (!automatic || retried || !ready()) return
+        retried=true
+        val turn=++stamp
+        status.text="Couldn’t hear clearly • Retrying once…"
+        handler.postDelayed({
+            if (stamp==turn && service===s) {
+                if (ready() && !busy()) startCommand() else reset()
+            }
+        },650)
+    }
     fun wake(): Boolean {
         val s = service ?: return false
         if (!ready() || busy() || speakBusy() || waiting) return false
         remaining = if (s.followUps) 3 else 0
+        retried=false
         automatic = true
         startCommand()
         return true
+    }
+    fun signalReady() {
+        if (!automatic || !ready()) return
+        val audio=host.getSystemService(AudioManager::class.java)
+        if (audio.ringerMode!=AudioManager.RINGER_MODE_NORMAL ||
+            host.getSystemService(NotificationManager::class.java).currentInterruptionFilter!=NotificationManager.INTERRUPTION_FILTER_ALL) return
+        runCatching {
+            val tone=android.media.ToneGenerator(AudioManager.STREAM_MUSIC,25)
+            tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP,90)
+            host.window.decorView.postDelayed({ tone.release() },300)
+        }
     }
     fun manual() {
         reset()

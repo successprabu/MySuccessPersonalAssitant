@@ -25,7 +25,7 @@ object ContactMatch {
     }
 
     fun candidates(names: List<String>, contacts: List<Pair<String,String>>): List<Pair<String,String>> {
-        val queries = names.take(5).map(::key).filter { it.length in 3..64 && it.any(Char::isLetter) }
+        val queries = names.take(8).map(::key).filter { it.length in 3..64 && it.any(Char::isLetter) }
             .distinct().map { it to sound(it) }
         if (queries.isEmpty()) return emptyList()
         val ranked = contacts.mapNotNull { row ->
