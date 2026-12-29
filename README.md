@@ -1,8 +1,46 @@
-# MySuccess PA · Phase 5
+# MySuccess PA · Phase 6
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.5
+Android 8+ • Kotlin • Android SDK 35 • version 0.6
 
-Install **MySuccess PA** over the signed Phase 4 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed Phase 5 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Gmail and Calendar
+
+Start with **Mail & Calendar** on the home screen. Gmail alerts and the on-device calendar work independently of Ollama.
+
+1. Select **Gmail previews → Enable**. If prompted, grant MySuccess PA notification access. Android grants broad notification visibility. Calls, Messages and Mail share that listener, but the mail switch starts off. Enable notifications in Gmail and send a fresh test message. Check **Inbox** for its preview.
+2. Open **Important mail** or **Interview invitations**. Labels come from English and Tamil keyword matches, so review the original in Gmail. Email briefing counts previews and shows important entries first. A notification and an optional USB import may represent the same message.
+3. Open an item to read it aloud, dictate a draft, save a follow-up label or start an event. The calendar editor receives a suggested title. Check the account, date, time and reminder before saving. In **Pending follow-ups**, mark a label done to delete it or create a calendar reminder. Tracking is manual and does not monitor replies.
+4. For AI help start a Laptop or Cloud session first, then return to **Mail & Calendar → Inbox**. Choose **AI summary, reply or translation** and check the exact text and destination before continuing. A separate AI request contains only the selected text and task. Summaries can be read aloud. Check facts, names and dates in the original.
+5. **Open draft in Gmail** starts a new compose window, not a thread reply. Notification items require you to add the recipient. USB items may prefill the From address, which can differ from Reply-To. Review the address, subject and body before sending. For an in-thread response, copy the draft and use Gmail's Reply action.
+6. Select **Today's agenda** and grant calendar read access. Events come from visible calendars synced to this phone, including Google Calendar when enabled. Cancelled and declined events are excluded. The first five titles may be spoken when Speak is on. **Create calendar event** opens the calendar editor and needs no write permission.
+
+| Phone commands mode | Tamil |
+| --- | --- |
+| Read my emails | மின்னஞ்சல்கள் |
+| Important emails | முக்கிய மின்னஞ்சல்கள் |
+| Interview invitations | நேர்காணல்கள் |
+| Email summary | மின்னஞ்சல் சுருக்கம் |
+| Pending follow-ups | தொடர்பு பட்டியல் |
+| Today's meetings | இன்றைய கூட்டங்கள் |
+| Create event | கூட்டம் அமை |
+| Compose email | மின்னஞ்சல் எழுது |
+
+Mail previews are limited to the latest 60 in memory, up to 3,500 characters each. Hidden, grouped, dismissed, filtered and older alerts can be missing. The sensitive text filter can miss secrets or exclude normal mail. Use **Clear mail previews** to discard previews. Follow-up labels persist in private app storage until marked done. Calendar entries and email drafts saved in other apps follow those apps' sync settings.
+
+### Optional read-only Gmail import over USB
+
+Use this only to fetch up to 20 existing unread Inbox messages. It does not change read status. The laptop receives Gmail read-only access, which covers the mailbox, and requests the first page of unread Inbox results. Plain-text bodies are shortened, HTML-only messages use snippets, and attachments are not imported. Google account credentials and OAuth tokens stay on the laptop. This helper does not save tokens or email to disk.
+
+1. Follow the [Google Gmail Python quickstart](https://developers.google.com/workspace/gmail/api/quickstart/python) to enable the Gmail API and create a **Desktop app** OAuth client. Add your account as a test user if required. Save the downloaded client file as `%USERPROFILE%\MySuccessPA\credentials.json` outside the repository. Do not commit it or share it.
+2. Connect one trusted Android device by USB, enable debugging and check `adb devices`. From the repository root in PowerShell, run the following with Python 3.10 or newer.
+
+       python -m venv .venv
+       .\.venv\Scripts\python.exe -m pip install -r tools\gmail-requirements.txt
+       .\.venv\Scripts\python.exe tools\gmail_usb.py
+
+3. Review Google's permission request in your browser. After loading the messages, the helper binds only to laptop loopback, creates a USB reverse mapping on port 18765 and displays a 10-digit code. Keep the terminal open. In **Mail & Calendar → Fetch unread via USB**, enter the code within two minutes and stay in the app. One successful request consumes the code. This replaces the previous USB batch.
+4. The helper removes its forwarding rule on normal exit. If interrupted, check `adb -d reverse --list` and remove its mapping with `adb -d reverse --remove tcp:18765` if necessary. Disable USB debugging after use. The Ollama port is independent.
 
 ## WhatsApp and SMS previews
 
@@ -113,7 +151,14 @@ For conversation tests use Kotlin 2.1 with the JVM org.json:json:20240303 jar on
 
 Run the messaging tests with the same JSON jar.
 
-    kotlinc app/src/main/java/com/mysuccessai/voice/MessageRules.kt tests/MessageChecks.kt -cp json-20240303.jar -include-runtime -d messages.jar
+    kotlinc app/src/main/java/com/mysuccessai/voice/{MessageRules,OfficeRules}.kt tests/MessageChecks.kt -cp json-20240303.jar -include-runtime -d messages.jar
     java -cp messages.jar:json-20240303.jar com.mysuccessai.voice.MessageChecksKt
 
 On a phone, try each command above. Verify permission denial, missing apps, multiple contact matches and an ambiguous alarm time. Test “Open YouTube” with commands off, then on. Press Home while listening and verify the app stops listening. Confirm that the dialer waits for a tap. Delete any test alarm afterward.
+
+
+For Phase 6 with the same JSON jar and Python dependencies installed:
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{OfficeRules,MessageRules,MailImport}.kt tests/OfficeChecks.kt -cp json-20240303.jar -include-runtime -d office.jar
+    java -cp office.jar:json-20240303.jar com.mysuccessai.voice.OfficeChecksKt
+    python -m unittest discover -s tests -p test_gmail_usb.py

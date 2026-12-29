@@ -79,19 +79,20 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         }
     }
     private fun valid(item: Preview): Boolean {
-        if (unlocked() && MessageFeed.current(item)) return true
+        if (unlocked() && (if (item.source == "Gmail") MailStore.current(item) else MessageFeed.current(item))) return true
         toast("Preview changed or expired. Reopen Messages.")
         return false
     }
-    private fun read(item: Preview) {
+    private fun read(item: Preview, content: String = item.body) {
         if (!valid(item)) return
         val engine = speech() ?: return toast("Speech unavailable")
-        val lang = if (item.body.any { it in '\u0B80'..'\u0BFF' }) "ta" else "en"
+        val lang = if (content.any { it in '\u0B80'..'\u0BFF' }) "ta" else "en"
         val offline = engine.voices?.firstOrNull { it.locale.language == lang && !it.isNetworkConnectionRequired }
         if (offline == null || engine.setVoice(offline) != TextToSpeech.SUCCESS) return toast("Install an offline $lang voice first.")
-        engine.speak(item.body,TextToSpeech.QUEUE_FLUSH,null,"preview")
+        engine.speak(content.take(3500),TextToSpeech.QUEUE_FLUSH,null,"preview")
     }
-    private fun compose(item: Preview) {
+    fun compose(item: Preview, track: (() -> Unit)? = null, event: (() -> Unit)? = null) {
+        val mail = item.source == "Gmail"
         if (!valid(item)) return
         item.reviewed = true
         val pad = (18 * host.resources.displayMetrics.density).toInt()
@@ -111,6 +112,10 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         box.addView(TextView(host).apply { text = item.body; textSize = 18f })
         button("Read aloud") { read(item) }
         box.addView(note)
+        if (mail) button("Read AI result aloud") {
+            val content = note.text.toString().substringAfter("\n","").ifBlank { draft.text.toString() }
+            if (content.isBlank()) toast("Generate a summary or reply first.") else read(item,content)
+        }
         box.addView(draft,-1,-2)
         button("Dictate reply") {
             if (!valid(item)) return@button
@@ -124,16 +129,20 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
                 toast("Use the microphone on your keyboard instead.")
             }
         }
-        button("AI reply or English translation") {
+        if (track != null) button("Track follow-up") { if (valid(item)) track() }
+        if (event != null) button("Create calendar event") { if (valid(item)) event() }
+        button(if (mail) "AI summary, reply or translation" else "AI reply or English translation") {
             if (!valid(item)) return@button
             if (mode() == Mode.PHONE) {
-                note.text = "Select Laptop or Ollama Cloud on the home screen, then reopen Messages."
+                note.text = "Select Laptop or Ollama Cloud on the home screen, then reopen the item."
                 return@button
             }
-            choose(mode().title,WritingTask.values().map { it.label }) { index ->
-                val task = WritingTask.values()[index]
+            val tasks = if (mail) listOf(WritingTask.SUMMARY,WritingTask.PROFESSIONAL,WritingTask.TRANSLATE,WritingTask.POLISH)
+                else listOf(WritingTask.REPLY,WritingTask.TRANSLATE,WritingTask.POLISH)
+            choose(mode().title,tasks.map { it.label }) { index ->
+                val task = tasks[index]
                 val input = if (task == WritingTask.POLISH) draft.text.toString() else item.body
-                if (input.isBlank() || MessageRules.sensitive(input)) {
+                if (input.isBlank() || (if (mail) OfficeRules.sensitive(input) else MessageRules.sensitive(input))) {
                     note.text = "Add text first. Sensitive text is excluded."
                 } else {
                     dialog("Send this text to ${mode().title}?").setMessage(input)
@@ -143,7 +152,18 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
                 }
             }
         }
-        if (item.reply != null) {
+        if (mail) {
+            button("Open draft in Gmail") {
+                if (!valid(item)) return@button
+                val intent = Intent(Intent.ACTION_SENDTO,android.net.Uri.parse("mailto:"+android.net.Uri.encode(item.address)))
+                    .setPackage(OfficeRules.GMAIL).putExtra(Intent.EXTRA_TEXT,draft.text.toString())
+                if (item.subject.isNotBlank()) intent.putExtra(Intent.EXTRA_SUBJECT,"Re: "+item.subject)
+                dialog("Review in Gmail").setMessage("New draft. Check the address before sending.\n"+item.address.ifBlank { "Add the recipient in Gmail." })
+                    .setPositiveButton("Continue") { _,_ ->
+                        runCatching { host.startActivity(intent) }.onFailure { toast("Gmail unavailable. Copy the draft manually.") }
+                    }.display()
+            }
+        } else if (item.reply != null) {
             button("Review reply") {
                 val text = draft.text.toString().trim()
                 if (text.isEmpty()) { draft.error = "Enter a reply"; return@button }
@@ -183,7 +203,7 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         active = client
         val target = mode()
         val token = key()
-        val payload = MessageRules.payload(model(),task,text,tamil())
+        val payload = MessageRules.payload(model(),task,text,tamil(),item.source == "Gmail")
         val before = draft.text.toString()
         note.text = "Working…"
         Thread {
@@ -192,8 +212,8 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
                 if (active !== client || !note.isAttachedToWindow || !valid(item)) return@runOnUiThread
                 active = null
                 result.onSuccess {
-                    if (task == WritingTask.TRANSLATE || before != draft.text.toString() ||
-                        (task == WritingTask.REPLY && before.isNotBlank())) {
+                    if (task == WritingTask.SUMMARY || task == WritingTask.TRANSLATE || before != draft.text.toString() ||
+                        (task != WritingTask.POLISH && before.isNotBlank())) {
                         note.text = task.label + "\n" + it
                         note.setTextIsSelectable(true)
                     } else {

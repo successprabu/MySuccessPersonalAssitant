@@ -15,6 +15,8 @@ import android.view.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private val agenda by lazy { Agenda(this, { tamil }, { answer(it) }) }
+    private val mail by lazy { Mail(this,agenda,messages,{ tamil },{ answer(it) }) }
     private val messages by lazy {
         Messages(this, { tamil }, { answer(it) }, { tts }, { mode }, { model }, { key })
     }
@@ -129,6 +131,7 @@ class MainActivity : Activity() {
         if (mode == Mode.PHONE) {
             if (!commands.isChecked) return
             val phrase = NaturalLanguage.normalize(text)
+            OfficeRules.task(phrase)?.let { mail.handle(it); return }
             MessageRules.route(phrase)?.let { messages.show(it); return }
             if (calls.handle(phrase)) return
             val now = java.util.Date()
@@ -299,6 +302,9 @@ class MainActivity : Activity() {
             if (engine == null) { stopReply(); calls.dashboard() }
         },LinearLayout.LayoutParams(0,-2,1f))
         root.addView(tools,-1,-2)
+        root.addView(action("Mail & Calendar") {
+            if (engine == null) { stopReply(); mail.dashboard() }
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
         val panel = column().apply {
             background = shape(card)
             setPadding(dp(18),dp(12),dp(18),dp(12))
@@ -320,6 +326,9 @@ class MainActivity : Activity() {
                 .setMessage(listOf(
                     "What time is it?  ·  Battery level", "இன்று என்ன தேதி  ·  மணி என்ன",
                     "For AI chat, tap Phone commands and choose Laptop or Cloud.",
+                    "Read emails  ·  Interview invitations  ·  Email summary",
+                    "Pending follow-ups  ·  Today’s meetings  ·  Create event",
+                    "முக்கிய மின்னஞ்சல்கள்  ·  இன்றைய கூட்டங்கள்",
                     "Read WhatsApp messages  ·  Read SMS",
                     "Important messages  ·  Message summary",
                     "முக்கிய செய்திகள்  ·  செய்தி சுருக்கம்",
@@ -370,6 +379,11 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code,names,grants)
+        if (code == 61) {
+            if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) agenda.open()
+            else status.text = "Calendar access denied. You can still create events."
+            return
+        }
         if (code == 2) {
             actions.permissionResult(grants.firstOrNull() == PackageManager.PERMISSION_GRANTED)
             return
@@ -482,6 +496,8 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        mail.stop()
+        agenda.stop()
         messages.stop()
         actions.reset()
         super.onStop()

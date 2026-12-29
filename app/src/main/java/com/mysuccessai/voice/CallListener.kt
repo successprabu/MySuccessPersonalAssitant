@@ -59,6 +59,7 @@ class CallListener : NotificationListenerService() {
     override fun onListenerDisconnected() { disconnect() }
     override fun onDestroy() { disconnect(); super.onDestroy() }
     private fun disconnect() {
+        MailStore.clear()
         MessageFeed.clear()
         connected = false
         seen.clear()
@@ -72,11 +73,16 @@ class CallListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        MailStore.remove(sbn.key)
         MessageFeed.remove(sbn.key)
         seen.remove(sbn.key)
         if (ringingKey == sbn.key) stopRinging()
     }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (connected && sbn.packageName == OfficeRules.GMAIL) {
+            runCatching { MailStore.posted(this,sbn) }
+            return
+        }
         if (connected) runCatching { MessageFeed.posted(this,sbn) }
         if (!connected || sbn.packageName != getSystemService(TelecomManager::class.java)?.defaultDialerPackage) return
         val n = sbn.notification

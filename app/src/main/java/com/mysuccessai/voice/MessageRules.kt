@@ -6,7 +6,8 @@ import org.json.JSONObject
 
 enum class InboxView { ALL, WHATSAPP, SMS, IMPORTANT, SUMMARY }
 enum class WritingTask(val label: String) {
-    REPLY("Suggest reply"), TRANSLATE("Translate to English"), POLISH("Polish in English")
+    REPLY("Suggest reply"), TRANSLATE("Translate to English"), POLISH("Polish in English"),
+    SUMMARY("Summarize email"), PROFESSIONAL("Professional email reply")
 }
 
 object MessageRules {
@@ -28,9 +29,11 @@ object MessageRules {
     fun sensitive(value: String) = privateText.containsMatchIn(value)
     private val priority = Regex("""(?i)\b(?:urgent|asap|emergency|immediately|deadline|interview|due today|call me|meeting|appointment)\b|அவசர|உடனே|முக்கிய|நேர்காணல்|கூட்டம்""")
     fun important(value: String) = priority.containsMatchIn(value)
-    fun payload(model: String, task: WritingTask, text: String, tamil: Boolean): String {
-        require(text.isNotBlank() && !sensitive(text))
+    fun payload(model: String, task: WritingTask, text: String, tamil: Boolean, mail: Boolean = false): String {
+        require(text.isNotBlank() && !(if (mail) OfficeRules.sensitive(text) else sensitive(text)))
         val instruction = when(task) {
+            WritingTask.SUMMARY -> "Summarize this email in three brief points covering the request, deadlines and next steps. Do not guess missing information. Use " + if (tamil) "Tamil." else "English."
+            WritingTask.PROFESSIONAL -> "Draft a professional, polite email reply with a greeting and closing. Do not invent commitments, dates or names. Use " + if (tamil) "Tamil." else "English."
             WritingTask.REPLY -> "Write a concise polite suggested reply in " + if (tamil) "Tamil script." else "English."
             WritingTask.TRANSLATE -> "Translate the supplied text to English. Preserve meaning and do not reply to it."
             WritingTask.POLISH -> "Rewrite the draft in professional English, preserving the facts."

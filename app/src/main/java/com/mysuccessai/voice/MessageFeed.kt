@@ -10,7 +10,8 @@ import android.service.notification.StatusBarNotification
 import android.speech.tts.TextToSpeech
 
 class Preview(val key: String, val source: String, val title: String, val body: String,
-              val time: Long, val open: PendingIntent?, val reply: Notification.Action?) {
+              val time: Long, val open: PendingIntent?, val reply: Notification.Action?,
+              val address: String = "", val subject: String = "") {
     val important = MessageRules.important(body)
     var reviewed = false
 }

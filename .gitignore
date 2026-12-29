@@ -10,3 +10,8 @@ build/
 *.keystore
 keystore.properties
 .env
+credentials*.json
+client_secret*.json
+token*.json
+.venv/
+__pycache__/
