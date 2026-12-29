@@ -1,0 +1,159 @@
+package com.mysuccessai.voice
+
+import android.Manifest.permission.*
+import android.app.*
+import android.content.*
+import android.content.pm.PackageManager
+import android.media.AudioManager
+import android.os.*
+import android.widget.*
+import java.lang.ref.WeakReference
+
+class HandsFree(private val host: MainActivity, private val button: Button,
+                private val status: TextView, private val busy: () -> Boolean,
+                private val speakBusy: () -> Boolean, private val canFollow: () -> Boolean,
+                private val begin: () -> Unit, private val cancelSpeech: () -> Unit) {
+    private val handler = Handler(Looper.getMainLooper())
+    private var headset = false
+    private var follow = false
+    private var duration = 15
+    private var remaining = 0
+    private var automatic = false
+    private var waiting = false
+    private var replyQueued = false
+    private var stamp = 0
+    private val service get() = WakeService.current
+    private fun ready() = host.hasWindowFocus() && !host.isFinishing && !host.isDestroyed &&
+        !host.getSystemService(KeyguardManager::class.java).isDeviceLocked &&
+        host.getSystemService(PowerManager::class.java).isInteractive
+
+    fun attach() {
+        WakeService.screen = WeakReference(host)
+        render()
+    }
+    fun detach() {
+        if (WakeService.screen.get() === host) WakeService.screen.clear()
+        reset()
+    }
+    fun render() {
+        button.text = service?.let { "Stop  •  "+it.state } ?: "Hands-free  •  Hey Success"
+    }
+    fun options() {
+        if (service!=null) { stop(); return }
+        if (busy()) return
+        val box = LinearLayout(host).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (20*resources.displayMetrics.density).toInt()
+            setPadding(pad,0,pad,pad)
+        }
+        val times = Spinner(host).apply {
+            adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,
+                listOf("15 minutes","30 minutes","1 hour"))
+        }
+        val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
+        val chat = CheckBox(host).apply { text = "AI chat • up to 3 automatic follow-ups" }
+        box.addView(TextView(host).apply {
+            text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger this.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
+        })
+        box.addView(times)
+        box.addView(bt)
+        box.addView(chat)
+        AlertDialog.Builder(host).setTitle("Hands-free session")
+            .setView(ScrollView(host).apply { addView(box) })
+            .setNegativeButton("Cancel",null).setPositiveButton("Start") { _,_ ->
+                duration = listOf(15,30,60)[times.selectedItemPosition]
+                headset = bt.isChecked
+                follow = chat.isChecked
+                val permissions = mutableListOf(RECORD_AUDIO)
+                if (Build.VERSION.SDK_INT>=33) permissions.add(POST_NOTIFICATIONS)
+                if (Build.VERSION.SDK_INT>=31 && headset) permissions.add(BLUETOOTH_CONNECT)
+                val missing = permissions.filter { host.checkSelfPermission(it)!=PackageManager.PERMISSION_GRANTED }
+                if (missing.isEmpty()) start() else host.requestPermissions(missing.toTypedArray(),81)
+            }.show()
+    }
+    fun start() {
+        if (host.checkSelfPermission(RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED ||
+            !host.getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+            status.text = "Allow microphone and notifications to start hands-free."
+            return
+        }
+        if (Build.VERSION.SDK_INT>=31 && host.checkSelfPermission(BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED)
+            headset=false
+        status.text = "Starting offline listener…"
+        runCatching {
+            host.startForegroundService(Intent(host,WakeService::class.java).putExtra("minutes",duration)
+                .putExtra("headset",headset).putExtra("follow",follow))
+        }.onFailure { status.text = "Start hands-free while the app is visible." }
+    }
+    private fun stop() {
+        host.stopService(Intent(host,WakeService::class.java))
+        stopped(null)
+    }
+    fun stopped(reason: String?) {
+        val cancel = automatic
+        reset()
+        if (cancel) cancelSpeech()
+        status.text = reason ?: "Hands-free off"
+        render()
+    }
+    fun reset() {
+        stamp++
+        handler.removeCallbacksAndMessages(null)
+        automatic=false
+        waiting=false
+        remaining=0
+        replyQueued=false
+        service?.resumeWake()
+    }
+    fun wake(): Boolean {
+        val s = service ?: return false
+        if (!ready() || busy() || speakBusy() || waiting) return false
+        remaining = if (s.followUps) 3 else 0
+        automatic = true
+        startCommand()
+        return true
+    }
+    fun manual() {
+        reset()
+        startCommand()
+    }
+    private fun startCommand() {
+        val s = service
+        if (s==null) { if (!automatic) begin(); return }
+        val turn = ++stamp
+        waiting=true
+        replyQueued=false
+        s.pauseForCommand {
+            handler.postDelayed({
+                if (turn==stamp && service===s) {
+                    waiting=false
+                    if (ready()) begin() else reset()
+                }
+            },160)
+        }
+    }
+    fun intercept(text: String): Boolean {
+        if (service==null) return false
+        if (WakeRules.stop(text)) { stop(); return true }
+        if (WakeRules.end(text)) { reset(); status.text = "Waiting for Hey Success"; return true }
+        return false
+    }
+    fun spokenReply() {
+        if (automatic) replyQueued=true
+    }
+    fun finished() {
+        val s = service ?: return
+        val turn = ++stamp
+        val until = SystemClock.elapsedRealtime()+135000
+        fun check() {
+            if (stamp!=turn || service!==s) return
+            if (!ready() || SystemClock.elapsedRealtime()>until) { reset(); return }
+            if (busy() || speakBusy()) { handler.postDelayed({ check() },400); return }
+            if (automatic && replyQueued && WakeRules.canContinue(remaining,ready(),s.followUps,canFollow())) {
+                remaining--
+                startCommand()
+            } else reset()
+        }
+        handler.postDelayed({ check() },850)
+    }
+}

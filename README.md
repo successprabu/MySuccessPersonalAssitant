@@ -1,8 +1,45 @@
-# MySuccess PA · Phase 7
+# MySuccess PA · Phase 8
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.7
+Android 8+ • Kotlin • Android SDK 35 • version 0.8
 
-Install **MySuccess PA** over the signed Phase 6 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed Phase 7 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Hands-free sessions
+
+1. Start in **Phone commands** with **Commands** on. Keep the phone unlocked and MySuccess PA on screen.
+2. Tap **Hands-free • Hey Success**. Choose 15, 30 or 60 minutes. Start with 15 minutes and no headset. Grant microphone and notification access when prompted. A visible notification lets you stop the session.
+3. First use unpacks the bundled English wake model. Wait for **Say Hey Success** and check the listed microphone.
+4. Say **Hey Success** by itself, pause, then wait for **Listening** before speaking the command. Try “Open YouTube”. Return to MySuccess PA for the next full command. In Tamil mode use the same English wake phrase, then say “இன்று என்ன தேதி”.
+5. Tap **Stop** on the screen or in the notification, or say **Hey Success stop listening** in one phrase. Closing the app from Recents or reaching the session time limit also stops it. Sessions do not automatically start at boot.
+
+### While locked, screen off or using another app
+
+During an active session, say one of the following complete phrases in English, without pausing after Success. These shortcuts run on the phone. They never open private apps, unlock the device or send a request to an AI provider.
+
+| Phrase | Effect |
+| --- | --- |
+| Hey Success what time is it | Report the time |
+| Hey Success battery level | Report the charge percentage |
+| Hey Success stop listening | End the microphone session |
+
+For these shortcuts, an installed offline English TTS voice, normal ring mode and Do Not Disturb off are needed for speech. A result also appears briefly in the foreground-service notification. Saying just “Hey Success” outside the app prompts you to open it. Other commands require the app in front and the screen unlocked.
+
+### AI conversations and Bluetooth
+
+For chat, choose Laptop or Ollama Cloud first. Enable **Speak** and **AI chat • up to 3 automatic follow-ups** when starting hands-free. Say the wake phrase, wait for Listening, then ask a question. After a spoken AI answer wait for Listening before asking the next question. Say “End conversation” during a follow-up to return to wake detection. Silence, an error, leaving the screen or finishing three follow-ups also returns to wake detection. Start another exchange with the wake phrase. Manual mic turns work independently.
+
+Pair and connect your headset before enabling **Prefer a Bluetooth headset**. Grant Nearby devices access if requested. Check the actual wake microphone shown in the app. A phone or system mic label means the Bluetooth mic was not confirmed. Android and the speech provider control routing for ordinary command recognition and playback. If needed, stop the session, reconnect and retry.
+
+### Privacy, power and limitations
+
+- Wake detection runs locally via Vosk. The app neither stores nor uploads the wake audio. The selected Android speech service can process subsequent speech online. Laptop or Cloud mode forwards recognized chat input to that provider, including automatic follow-ups. Anyone nearby may trigger the listener. The phrase does not verify identity.
+- The microphone and a time-limited CPU wake lock remain active during a session. The listener skips sustained silence, pauses during detected calls and releases the mic for commands. This still consumes battery. Start with a short session, and stop it when not in use. Device power management may interrupt background audio.
+- The app requests microphone foreground service, wake lock and Bluetooth routing permissions. It does not bypass the lock screen. Existing action review dialogs still need a tap.
+- Build dependencies include Vosk Android 0.3.75 and JNA 5.18.1. The Gradle pre-build task downloads the [Vosk small US English model](https://alphacephei.com/vosk/models) and verifies its pinned SHA-256. To build with a predownloaded copy, place the unmodified archive at app/build/generated/wakeAssets/wake.zip. License and attribution files are bundled in app/src/main/assets.
+
+### Device checks
+
+Try a short session in a quiet room. Test both languages after the wake phrase, tap the microphone once while listening is enabled, and check that the wake prompt returns. Lock the phone and test the battery shortcut. Check that private commands do nothing while locked. Check Stop and confirm the microphone indicator disappears. Repeat with a headset, then try an AI follow-up and verify that speaking stops when the session ends. Compare battery usage with the listener off under similar conditions.
 
 ## Personal memory, reminders and briefings
 
@@ -149,7 +186,7 @@ The app sends the recognized text and up to four prior exchanges to the selected
 
 ## Phone controls
 
-Choose English (India) or Tamil (India), tap the microphone and speak one command. Wait for recognition to finish or tap to stop. During processing tap again to cancel. “Hey Success” is optional after tapping. There is no background wake word. Turn off **Run voice commands** to use the original transcription mode.
+Choose English (India) or Tamil (India), tap the microphone and speak one command. Wait for recognition to finish or tap to stop. During processing tap again to cancel. “Hey Success” is optional after tapping. Enable Hands-free separately for wake detection. Turn off **Run voice commands** to use the original transcription mode.
 
 | Action | English | Tamil or mixed speech |
 | --- | --- | --- |
@@ -212,3 +249,9 @@ For Phase 7, run the memory tests with the same JSON jar:
 
     kotlinc app/src/main/java/com/mysuccessai/voice/MemoryRules.kt tests/MemoryChecks.kt -cp json-20240303.jar -include-runtime -d memory.jar
     java -cp memory.jar:json-20240303.jar com.mysuccessai.voice.MemoryChecksKt
+
+
+For Phase 8, run the wake tests with the same JSON jar:
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{WakeRules,Conversation}.kt tests/WakeChecks.kt -cp json-20240303.jar -include-runtime -d wake.jar
+    java -cp wake.jar:json-20240303.jar com.mysuccessai.voice.WakeChecksKt

@@ -1,0 +1,7 @@
+MySuccess PA hands-free mode includes the following Apache License 2.0 components.
+Vosk API 0.3.75 and vosk-model-small-en-us-0.15, Alpha Cephei Inc.
+https://github.com/alphacep/vosk-api
+https://alphacephei.com/vosk/models
+Java Native Access 5.18.1, JNA contributors, used under Apache License 2.0.
+https://github.com/java-native-access/jna
+License text: Apache-2.0.txt

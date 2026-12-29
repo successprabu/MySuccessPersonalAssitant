@@ -1,0 +1,263 @@
+package com.mysuccessai.voice
+
+import android.app.*
+import android.content.Intent
+import android.media.*
+import android.os.*
+import android.speech.tts.TextToSpeech
+import org.vosk.Model
+import org.vosk.Recognizer
+import java.io.File
+import java.lang.ref.WeakReference
+import java.util.zip.ZipInputStream
+
+class WakeService : Service() {
+    companion object {
+        const val CHANNEL = "hands_free_8"
+        const val STOP = "com.mysuccessai.voice.STOP_WAKE"
+        var current: WakeService? = null
+            private set
+        var screen = WeakReference<MainActivity>(null)
+        private const val ID = 810
+        private val extractionLock = Any()
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val notices by lazy { getSystemService(NotificationManager::class.java) }
+    private var lock: PowerManager.WakeLock? = null
+    private var speaker: TextToSpeech? = null
+    private var voiceReady = false
+    private var headset = false
+    private var routeRequested = false
+    private var endAt = 0L
+    private var minutes = 15
+    var followUps = false
+        private set
+    var state = "Loading offline model…"
+        private set
+    @Volatile private var running = false
+    @Volatile private var held = false
+    @Volatile private var recording = false
+    @Volatile private var resumeAt = 0L
+    private var failure: String? = null
+
+    override fun onBind(intent: Intent?) = null
+
+    private fun notification(): Notification {
+        val open = Intent(this,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val stop = Intent(this,WakeService::class.java).setAction(STOP)
+        return Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mic)
+            .setContentTitle("MySuccess PA • Hands-free")
+            .setContentText(state).setOnlyAlertOnce(true).setOngoing(true)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(PendingIntent.getActivity(this,ID,open,PendingIntent.FLAG_IMMUTABLE))
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Stop",
+                PendingIntent.getService(this,ID,stop,PendingIntent.FLAG_IMMUTABLE)).build())
+            .build()
+    }
+
+    private fun update(message: String) {
+        if (!running || state == message) return
+        state = message
+        notices.notify(ID,notification())
+        screen.get()?.wakeStatus()
+    }
+
+    override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
+        if (intent == null || intent.action == STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (running) return START_NOT_STICKY
+        minutes = WakeRules.minutes(intent.getIntExtra("minutes",15))
+        headset = intent.getBooleanExtra("headset",false)
+        followUps = intent.getBooleanExtra("follow",false)
+        notices.createNotificationChannel(NotificationChannel(CHANNEL,"Hands-free microphone",NotificationManager.IMPORTANCE_LOW))
+        try {
+            startForeground(ID,notification())
+            if (!notices.areNotificationsEnabled() || notices.getNotificationChannel(CHANNEL).importance == 0) {
+                fail("Enable hands-free notifications to show the Stop control.")
+                return START_NOT_STICKY
+            }
+            current = this
+            running = true
+            screen.get()?.wakeStatus()
+            val duration = minutes * 60000L
+            endAt = SystemClock.elapsedRealtime()+duration
+            lock = getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MySuccessPA:voice").apply { acquire(duration) }
+            handler.postDelayed({ stopSelf() },duration)
+            speaker = TextToSpeech(this) { result ->
+                handler.post {
+                    val t = speaker ?: return@post
+                    val offline = t.voices?.firstOrNull { it.locale.language=="en" && !it.isNetworkConnectionRequired }
+                    voiceReady = result == TextToSpeech.SUCCESS && offline!=null && t.setVoice(offline)==TextToSpeech.SUCCESS
+                }
+            }
+            if (headset) route()
+            Thread({ listenLoop() },"PA-offline-wake").start()
+        } catch (_: Exception) { fail("Could not start hands-free. Check microphone and headset permissions.") }
+        return START_NOT_STICKY
+    }
+
+    private fun route() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            val device = audio.availableCommunicationDevices.firstOrNull {
+                it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            }
+            if (device != null) routeRequested = audio.setCommunicationDevice(device)
+        } else if (audio.isBluetoothScoAvailableOffCall) {
+            audio.startBluetoothSco()
+            routeRequested = true
+        }
+    }
+
+    private fun modelPath(): String = synchronized(extractionLock) {
+        val folder = File(noBackupFilesDir,"vosk-model-small-en-us-0.15")
+        if (!File(folder,"ready").isFile) {
+            folder.deleteRecursively()
+            folder.mkdirs()
+            ZipInputStream(assets.open("wake.zip").buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory) continue
+                    val target = File(folder,entry.name.removePrefix(folder.name+"/"))
+                    require(target.canonicalPath.startsWith(folder.canonicalPath+"/"))
+                    target.parentFile?.mkdirs()
+                    target.outputStream().buffered().use { zip.copyTo(it) }
+                }
+            }
+            check(File(folder,"am/final.mdl").isFile)
+            File(folder,"ready").createNewFile()
+        }
+        folder.absolutePath
+    }
+
+    private fun listenLoop() {
+        try {
+            Model(modelPath()).use { model ->
+                Recognizer(model,16000f,WakeRules.GRAMMAR).use { recognizer ->
+                    recognizer.setWords(true)
+                    while (running && SystemClock.elapsedRealtime() < endAt) {
+                        if (held || SystemClock.elapsedRealtime() < resumeAt) { Thread.sleep(100); continue }
+                        if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                            handler.post { update("Paused for call") }
+                            Thread.sleep(1200)
+                            continue
+                        }
+                        recording = true
+                        val result = try {
+                            if (held || !running) null else capture(recognizer)
+                        } finally { recording = false }
+                        if (result!=null && running && !held) {
+                            held = true
+                            handler.post { if (running) dispatch(result) }
+                        }
+                    }
+                }
+            }
+            handler.post { if (running) stopSelf() }
+        } catch (_: LinkageError) {
+            handler.post { if (running) fail("Offline model unavailable on this device.") }
+        } catch (_: Exception) {
+            handler.post { if (running) fail("Listener stopped. Check free storage, audio access and active calls.") }
+        }
+    }
+
+    private fun capture(recognizer: Recognizer): WakeAction? {
+        recognizer.reset()
+        val minimum = AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
+        check(minimum>0)
+        val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
+            AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,maxOf(minimum*2,32000))
+        try {
+            if (headset) audio.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull {
+                it.type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type==AudioDeviceInfo.TYPE_BLE_HEADSET
+            }?.let { mic.setPreferredDevice(it) }
+            mic.startRecording()
+            check(mic.recordingState==AudioRecord.RECORDSTATE_RECORDING)
+            val gate = SilenceGate()
+            val frame = ShortArray(1600)
+            var lastRoute = -1
+            var result: WakeAction? = null
+            while (running && !held && result==null && SystemClock.elapsedRealtime()<endAt) {
+                val n = mic.read(frame,0,frame.size)
+                check(n>0)
+                val type = mic.routedDevice?.type ?: 0
+                if (lastRoute!=type) {
+                    lastRoute = type
+                    val label = when(type) {
+                        AudioDeviceInfo.TYPE_BLUETOOTH_SCO,AudioDeviceInfo.TYPE_BLE_HEADSET -> "Bluetooth mic"
+                        AudioDeviceInfo.TYPE_BUILTIN_MIC -> "Phone mic"
+                        else -> "System mic"
+                    }
+                    handler.post { if (!held) update("Say Hey Success • $label") }
+                }
+                if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) break
+                gate.feed(frame,n) { samples,count ->
+                    if (recognizer.acceptWaveForm(samples,count))
+                        result = WakeRules.detect(recognizer.result)
+                }
+            }
+            return result
+        } finally {
+            runCatching { mic.stop() }
+            mic.release()
+        }
+    }
+
+    // Yield the microphone before Android's speech service takes over.
+    fun pauseForCommand(ready: () -> Unit) {
+        held = true
+        update("Listening for a command")
+        fun checkReleased() {
+            if (!running || !held) return
+            if (recording) handler.postDelayed({ checkReleased() },60)
+            else ready()
+        }
+        checkReleased()
+    }
+    fun resumeWake(delay: Long = 450) {
+        if (!running) return
+        resumeAt = SystemClock.elapsedRealtime()+delay
+        held = false
+    }
+    private fun dispatch(action: WakeAction) {
+        when(action) {
+            WakeAction.STOP -> { stopSelf(); return }
+            WakeAction.WAKE -> {
+                if (screen.get()?.wakeCommand() == true) return
+                say("Open My Success to give a command.")
+            }
+            WakeAction.BATTERY -> {
+                val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                say("Battery $level percent")
+            }
+            WakeAction.TIME -> say(java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT,java.util.Locale.ENGLISH).format(java.util.Date()))
+        }
+    }
+    private fun say(message: String) {
+        update(message)
+        if (voiceReady && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
+            notices.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL)
+            speaker?.speak(message,TextToSpeech.QUEUE_FLUSH,null,"safe")
+        resumeWake(3600)
+    }
+    private fun fail(message: String) { failure=message; stopSelf() }
+
+    override fun onDestroy() {
+        running = false
+        handler.removeCallbacksAndMessages(null)
+        if (current === this) current=null
+        speaker?.shutdown()
+        speaker=null
+        runCatching { lock?.let { if (it.isHeld) it.release() } }
+        if (routeRequested) runCatching {
+            if (Build.VERSION.SDK_INT >= 31) audio.clearCommunicationDevice() else audio.stopBluetoothSco()
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        screen.get()?.wakeStopped(failure)
+        super.onDestroy()
+    }
+}

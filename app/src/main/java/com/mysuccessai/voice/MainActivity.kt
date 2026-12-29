@@ -15,6 +15,13 @@ import android.view.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private lateinit var hands: HandsFree
+    fun wakeCommand() = hands.wake()
+    fun wakeStatus() {
+        hands.render()
+        if (status.text == "Starting offline listener…") status.text = "Wait for Say Hey Success"
+    }
+    fun wakeStopped(reason: String?) = hands.stopped(reason)
     private val personal by lazy {
         Personal(this,agenda,{ tamil },{ mode },{ privateAnswer(it) }) { question, facts ->
             if (mode != Mode.PHONE) runChat(question,MemoryRules.payload(model,question,facts,tamil),true)
@@ -69,7 +76,9 @@ class MainActivity : Activity() {
         clear.isEnabled = false
     }
 
+    private var readQueued = false
     private fun answer(text: String, read: Boolean = true) {
+        readQueued = false
         reply.text = text
         reply.visibility = View.VISIBLE
         if (!read || !spoken.isChecked) return
@@ -78,6 +87,7 @@ class MainActivity : Activity() {
         if (!speechReady || speaker.setLanguage(lang) < 0 ||
             speaker.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"reply") < 0)
             status.text = "Text only • Check the phone’s speech voice for this language."
+        else readQueued = true
     }
 
     private fun selectMode() {
@@ -191,6 +201,7 @@ class MainActivity : Activity() {
                     } else {
                         chat.remember(text,it)
                         answer(it)
+                        if (readQueued) hands.spokenReply()
                     }
                 }.onFailure {
                     status.text = "Tap to retry with a new question"
@@ -278,7 +289,7 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.mic)
             setOnClickListener {
                 when {
-                    engine == null -> requestSpeech()
+                    engine == null -> hands.manual()
                     finishingSpeech -> finishSession("Cancelled")
                     else -> {
                         waiting()
@@ -291,6 +302,12 @@ class MainActivity : Activity() {
         root.addView(ring,dp(136),dp(136))
         status = label("",17,"#FFFFFF").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         root.addView(status)
+        val wakeButton = action("Hands-free  •  Hey Success") { hands.options() }
+        hands = HandsFree(this,wakeButton,status,
+            { engine!=null || request!=null }, { tts?.isSpeaking==true },
+            { mode!=Mode.PHONE && spoken.isChecked }, { requestSpeech() },
+            { stopReply(); if (engine!=null) finishSession("Hands-free off") })
+        root.addView(wakeButton,-1,-2)
         settings = action("Open app settings") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
@@ -414,6 +431,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code,names,grants)
+        if (code == 81) { hands.start(); return }
         if (code == 71) {
             if (grants.firstOrNull() != PackageManager.PERMISSION_GRANTED) status.text = "Notifications off. Review reminders in Memory."
             return
@@ -453,6 +471,7 @@ class MainActivity : Activity() {
     private fun finishSession(message: String) {
         val old = engine
         engine = null
+        if (old != null) hands.finished()
         old?.destroy()
         mic.removeCallbacks(timeout)
         finishingSpeech = false
@@ -469,6 +488,7 @@ class MainActivity : Activity() {
     private fun listen() {
         if (engine != null) return
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            hands.reset()
             status.text = "Enable a speech recognition service on this phone."
             return
         }
@@ -502,8 +522,8 @@ class MainActivity : Activity() {
                     if (engine !== session) return
                     val finalText = show(result)
                     finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
-                    if (finalText && hasWindowFocus())
-                        respond(transcript.text.toString())
+                    if (finalText && hasWindowFocus() && !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked &&
+                        !hands.intercept(transcript.text.toString())) respond(transcript.text.toString())
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
@@ -526,7 +546,12 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (tamil) "ta-IN" else "en-IN")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
             })
-        } catch (_: RuntimeException) { finishSession("Speech service unavailable. Try again.") }
+        } catch (_: RuntimeException) { hands.reset(); finishSession("Speech service unavailable. Try again.") }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hands.attach()
     }
 
     override fun onNewIntent(next: Intent) {
@@ -573,6 +598,7 @@ class MainActivity : Activity() {
         stopReply()
         pendingStart = false
         if (engine != null) finishSession("Paused. Tap to speak again.")
+        hands.detach()
         super.onPause()
     }
 }
