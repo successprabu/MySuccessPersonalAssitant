@@ -1,8 +1,52 @@
-# MySuccess PA · Phase 6
+# MySuccess PA · Phase 7
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.6
+Android 8+ • Kotlin • Android SDK 35 • version 0.7
 
-Install **MySuccess PA** over the signed Phase 5 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed Phase 6 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Personal memory, reminders and briefings
+
+Use **Memory** on the home screen. No facts are preloaded. You control which records are saved. In Phone commands mode, enable Commands and tap the mic for each turn. You can also type entries and questions under Memory. Tap Save after reviewing the recognized text, category and time.
+
+| Try saying | Result |
+| --- | --- |
+| Remember that Alex Jones is my son | Review a family entry |
+| What is my son's name? | Find matching saved facts locally |
+| Remember that Priya is my manager | Review a colleague entry |
+| Remember that Sunrise is a customer | Review a customer entry |
+| Remember that I prefer short emails | Review a preference |
+| Save a note Project Atlas uses Kotlin | Review a knowledge note |
+| Recall Project Atlas | Show matching records |
+| Remind me to send the quote in 15 minutes | Check the proposed time and save |
+| Remind me to review invoices tomorrow at 7 PM | Check the proposed date and time |
+| Pending tasks | View incomplete commitments |
+| Morning briefing / Evening briefing | Review the day or plan tomorrow |
+| நினைவுகள் / நிலுவை பணிகள் | Open memory or pending tasks |
+| காலை சுருக்கம் / மாலை சுருக்கம் | Request a briefing in Tamil mode |
+
+**Editing and deleting.** Browse & edit memories lets you change a category, correct a fact, edit the date or delete one entry. Pending commitments can be completed or reopened. Clear all personal memory removes the memory records and cancels personal alerts. This does not erase Mail follow-up labels, the current conversation or other apps' data. Use Clear conversation for the current screen.
+
+**Reminders.** A commitment without a date stays on the pending list without an alert. For times the parser cannot resolve, set the date and time manually. Birthday and Anniversary entries require a date and repeat annually at the chosen local time. February 29 falls on February 28 in non-leap years. The original year is ignored for annual scheduling. A past birthday time today may produce an immediate alert.
+
+**Daily briefings.** Morning shows today's agenda. Evening looks ahead to tomorrow. Both include open commitments, completed count, upcoming annual dates, today's missed alert count, unreviewed message previews, priority mail count and pending email follow-ups. Open Mail & Calendar → Today's agenda once to grant calendar permission. Preview counts use only currently available data. Enable Daily alerts for optional prompts at about 7 AM and 8 PM local time. Tapping the notification opens the briefing. Automatic alerts do not read personal information aloud in the background.
+
+Allow notifications when prompted. The app schedules inexact alarms and restores schedules after a reboot, package update or time change. Battery management and Doze can delay alerts. Avoid relying on the app for time-critical alarms. The phone must be unlocked to see personal details. When Speak is enabled, private answers use an installed offline voice in the chosen language.
+
+### Personal retrieval and AI
+
+Local search ranks up to three non-completed records using overlapping keywords and a small set of English and Tamil aliases. Use a specific name, topic or relationship for better results. This version does not build an embedding index. In Phone commands mode it reads back the matched facts. It does not silently resolve conflicting entries.
+
+For retrieval-augmented answers, select **Laptop** or **Ollama Cloud**, then use **Memory → Search or ask a question** or say “Ask memory what does Project Atlas use?” Review the matches, tap **Ask AI**, check the question and exact records, then choose **Send once**. Cancel to keep the matches local. The memory answer uses a separate request without the ordinary chat history. Neither the retrieved records nor the answer are appended to that history. Ask memory again for a new question. Ordinary chat still forwards its usual spoken input to the selected provider, so use the dedicated search screen for private queries.
+
+Personal records are stored in an AES-GCM encrypted file value using a device key managed by Android Keystore. Backups are disabled. Clearing app data, losing the key or uninstalling removes access. The main screen blocks screenshots and recording to protect personal content. Android speech recognition and the keyboard may process input through their own services. Type with a trusted keyboard if privacy is important. Do not store passwords or one-time codes.
+
+### Phone verification
+
+1. Save an example relationship, close the app, reopen and ask the matching question. Correct it and test deletion.
+2. Add a reminder a few minutes ahead. Allow notifications, background the app and verify the generic alert. Tap it and mark the task complete.
+3. Check morning and evening summaries. Test the optional daily alerts over a full day.
+4. Try one memory question with Laptop mode. Cancel the review first, then repeat with a non-sensitive test entry and approve once.
+5. Confirm previous Phone, Messages, Calls and Mail features still work on your device.
 
 ## Gmail and Calendar
 
@@ -162,3 +206,9 @@ For Phase 6 with the same JSON jar and Python dependencies installed:
     kotlinc app/src/main/java/com/mysuccessai/voice/{OfficeRules,MessageRules,MailImport}.kt tests/OfficeChecks.kt -cp json-20240303.jar -include-runtime -d office.jar
     java -cp office.jar:json-20240303.jar com.mysuccessai.voice.OfficeChecksKt
     python -m unittest discover -s tests -p test_gmail_usb.py
+
+
+For Phase 7, run the memory tests with the same JSON jar:
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/MemoryRules.kt tests/MemoryChecks.kt -cp json-20240303.jar -include-runtime -d memory.jar
+    java -cp memory.jar:json-20240303.jar com.mysuccessai.voice.MemoryChecksKt

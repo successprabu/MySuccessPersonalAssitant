@@ -15,6 +15,21 @@ import android.view.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private val personal by lazy {
+        Personal(this,agenda,{ tamil },{ mode },{ privateAnswer(it) }) { question, facts ->
+            if (mode != Mode.PHONE) runChat(question,MemoryRules.payload(model,question,facts,tamil),true)
+        }
+    }
+    private fun privateAnswer(text: String) {
+        answer(text,false)
+        if (!spoken.isChecked) return
+        val speaker = tts ?: return
+        val lang = if (tamil) "ta" else "en"
+        val offline = speaker.voices?.firstOrNull { it.locale.language==lang && !it.isNetworkConnectionRequired }
+        if (offline != null && speaker.setVoice(offline)==android.speech.tts.TextToSpeech.SUCCESS)
+            speaker.speak(text,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"memory")
+        else status.text = "Install an offline voice to hear personal answers."
+    }
     private val agenda by lazy { Agenda(this, { tamil }, { answer(it) }) }
     private val mail by lazy { Mail(this,agenda,messages,{ tamil },{ answer(it) }) }
     private val messages by lazy {
@@ -128,8 +143,9 @@ class MainActivity : Activity() {
     }
 
     private fun respond(text: String) {
+        if (mode==Mode.PHONE && !commands.isChecked) return
+        if (personal.handle(text)) return
         if (mode == Mode.PHONE) {
-            if (!commands.isChecked) return
             val phrase = NaturalLanguage.normalize(text)
             OfficeRules.task(phrase)?.let { mail.handle(it); return }
             MessageRules.route(phrase)?.let { messages.show(it); return }
@@ -152,10 +168,14 @@ class MainActivity : Activity() {
             if (local != null) answer(local) else actions.run(Commands.parse(phrase))
             return
         }
+        runChat(text,chat.payload(model,text,tamil),false)
+    }
+
+    private fun runChat(text: String, body: String, personalRequest: Boolean) {
+        stopReply()
         val current = ChatRequest()
         val target = mode
         val token = key
-        val body = chat.payload(model,text,tamil)
         request = current
         status.text = "Thinking… Tap mic to interrupt"
         Thread {
@@ -165,8 +185,13 @@ class MainActivity : Activity() {
                 request = null
                 status.text = "Tap for a follow-up"
                 result.onSuccess {
-                    chat.remember(text,it)
-                    answer(it)
+                    if (personalRequest) {
+                        status.text = "Private answer • Ask memory again for another question"
+                        privateAnswer(it)
+                    } else {
+                        chat.remember(text,it)
+                        answer(it)
+                    }
                 }.onFailure {
                     status.text = "Tap to retry with a new question"
                     answer(when {
@@ -221,6 +246,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         tts = android.speech.tts.TextToSpeech(this) { result ->
             runOnUiThread { speechReady = result == android.speech.tts.TextToSpeech.SUCCESS }
         }
@@ -302,9 +328,14 @@ class MainActivity : Activity() {
             if (engine == null) { stopReply(); calls.dashboard() }
         },LinearLayout.LayoutParams(0,-2,1f))
         root.addView(tools,-1,-2)
-        root.addView(action("Mail & Calendar") {
+        val personalTools = LinearLayout(this)
+        personalTools.addView(action("Memory") {
+            if (engine == null) { stopReply(); personal.dashboard() }
+        },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd = dp(6) })
+        personalTools.addView(action("Mail & Calendar") {
             if (engine == null) { stopReply(); mail.dashboard() }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
+        },LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(personalTools,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
         val panel = column().apply {
             background = shape(card)
             setPadding(dp(18),dp(12),dp(18),dp(12))
@@ -326,6 +357,10 @@ class MainActivity : Activity() {
                 .setMessage(listOf(
                     "What time is it?  ·  Battery level", "இன்று என்ன தேதி  ·  மணி என்ன",
                     "For AI chat, tap Phone commands and choose Laptop or Cloud.",
+                    "Remember that Alex is my manager  ·  Who is my manager?",
+                    "Remind me to send the quote in 15 minutes",
+                    "Morning briefing  ·  Evening briefing  ·  Pending tasks",
+                    "நினைவுகள்  ·  காலை சுருக்கம்  ·  மாலை சுருக்கம்",
                     "Read emails  ·  Interview invitations  ·  Email summary",
                     "Pending follow-ups  ·  Today’s meetings  ·  Create event",
                     "முக்கிய மின்னஞ்சல்கள்  ·  இன்றைய கூட்டங்கள்",
@@ -379,6 +414,10 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code,names,grants)
+        if (code == 71) {
+            if (grants.firstOrNull() != PackageManager.PERMISSION_GRANTED) status.text = "Notifications off. Review reminders in Memory."
+            return
+        }
         if (code == 61) {
             if (grants.firstOrNull() == PackageManager.PERMISSION_GRANTED) agenda.open()
             else status.text = "Calendar access denied. You can still create events."
@@ -488,6 +527,25 @@ class MainActivity : Activity() {
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
             })
         } catch (_: RuntimeException) { finishSession("Speech service unavailable. Try again.") }
+    }
+
+    override fun onNewIntent(next: Intent) {
+        super.onNewIntent(next)
+        setIntent(next)
+    }
+    override fun onPostResume() {
+        super.onPostResume()
+        val data = intent.data ?: return
+        if (!MemoryStore(this).accepts(intent)) return
+        if (data.scheme != "pa" || data.schemeSpecificPart !in listOf("memory/71","memory/72","memory/73")) return
+        intent.data = null
+        if (getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
+        stopReply()
+        when (data.schemeSpecificPart) {
+            "memory/71" -> personal.due()
+            "memory/72" -> personal.brief(false)
+            "memory/73" -> personal.brief(true)
+        }
     }
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {

@@ -30,9 +30,16 @@ class Agenda(private val host: Activity, private val tamil: () -> Boolean, priva
                 .setNegativeButton("Cancel",null).show()
             return
         }
+        query(LocalDate.now(),null)
+    }
+    fun summary(date: LocalDate, done: (String)->Unit) {
+        if (host.checkSelfPermission(Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
+            done("Open Today's agenda to grant calendar access.")
+        } else query(date,done)
+    }
+    private fun query(date: LocalDate, done: ((String)->Unit)?) {
         val stamp = ++generation
         val zone = ZoneId.systemDefault()
-        val date = LocalDate.now(zone)
         Thread {
             val result = runCatching {
                 val builder = Cal.Instances.CONTENT_URI.buildUpon()
@@ -53,7 +60,7 @@ class Agenda(private val host: Activity, private val tamil: () -> Boolean, priva
                 if (generation != stamp || host.isDestroyed || host.isFinishing ||
                     host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return@runOnUiThread
                 val rows = result.getOrNull()
-                if (rows == null) { answer("Calendar unavailable. Check calendar permission and sync."); return@runOnUiThread }
+                if (rows == null) { (done ?: answer)("Calendar unavailable. Check calendar permission and sync."); return@runOnUiThread }
                 val fmt = DateTimeFormatter.ofPattern("h:mm a",Locale.ENGLISH).withZone(zone)
                 val lines = rows.map {
                     val time = if (it.allDay) (if (tamil()) "நாள் முழுவதும்" else "All day")
@@ -61,6 +68,10 @@ class Agenda(private val host: Activity, private val tamil: () -> Boolean, priva
                     "$time  •  ${it.title.take(120)}"
                 }
                 val header = if (tamil()) "இன்று ${rows.size} நிகழ்வுகள்" else "Today's events: ${rows.size}"
+                if (done != null) {
+                    done(header+"\n"+lines.take(5).joinToString("\n"))
+                    return@runOnUiThread
+                }
                 answer(header+"\n"+lines.take(5).joinToString("\n"))
                 val dialog = AlertDialog.Builder(host).setTitle(header)
                     .setMessage(lines.joinToString("\n\n").ifEmpty { "No visible events. Check calendar sync." })
