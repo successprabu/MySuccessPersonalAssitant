@@ -19,9 +19,10 @@ class ScreenControl : AccessibilityService() {
         private fun excluded(pkg:String)=pkg=="android" || pkg.startsWith("com.android.") ||
             pkg.contains("permissioncontroller") || pkg.contains("packageinstaller") ||
             pkg.contains("settings") || pkg.contains("keyguard") || pkg.contains("password")
+        fun permits(ctx:Context,pkg:String)=pkg!=ctx.packageName && !excluded(pkg) && pkg in allowed(ctx)
         fun configure(host:Activity) {
             AlertDialog.Builder(host).setTitle("Optional in-app voice controls")
-                .setMessage("Android accessibility access allows this service to inspect visible screen content and operate controls. Choose ordinary media or messaging apps only. Leave banking and sensitive apps unchecked. During hands-free, a voice shortcut can scroll, tap supported navigation labels or enter a search in a selected app. Nearby voices may trigger actions. Screen contents stay on the phone. Uncheck all apps or disable Screen controls in Accessibility to stop.")
+                .setMessage("Android accessibility access allows this service to inspect visible screen content and operate controls. Choose ordinary media or messaging apps only. Leave banking and sensitive apps unchecked. During hands-free, a reviewed workflow or voice shortcut can scroll, tap supported navigation labels or enter a search in a selected app. Nearby voices may trigger actions. Screen contents stay on the phone. Uncheck all apps or disable Screen controls in Accessibility to stop.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Choose apps") { _,_ ->
                     val pm=host.packageManager
                     val entries=pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
@@ -30,7 +31,7 @@ class ScreenControl : AccessibilityService() {
                         .distinctBy { it.second }.sortedBy { it.first.lowercase() }
                     val selected=allowed(host).toMutableSet()
                     AlertDialog.Builder(host).setTitle("Allow voice controls in")
-                        .setMultiChoiceItems(entries.map { it.first+"\\n"+it.second }.toTypedArray(),
+                        .setMultiChoiceItems(entries.map { it.first+"\n"+it.second }.toTypedArray(),
                             BooleanArray(entries.size) { entries[it].second in selected }) { _,i,on ->
                             if (on) selected.add(entries[i].second) else selected.remove(entries[i].second)
                         }.setNegativeButton("Cancel",null).setPositiveButton("Save") { _,_ ->
@@ -45,7 +46,11 @@ class ScreenControl : AccessibilityService() {
     override fun onServiceConnected() { active=this }
     override fun onDestroy() { if (active===this) active=null; super.onDestroy() }
     override fun onAccessibilityEvent(event:AccessibilityEvent?) {}
-    override fun onInterrupt() {}
+    override fun onInterrupt() { Workflows.cancelScreen() }
+    fun launchFrom(target:Target,intent:Intent):Boolean {
+        if(this.target()!=target || !permits(this,intent.component?.packageName ?: return false)) return false
+        return runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+    }
     private fun ready()=WakeService.current!=null && allowed(this).isNotEmpty() &&
         !getSystemService(KeyguardManager::class.java).isDeviceLocked && getSystemService(PowerManager::class.java).isInteractive
     fun target():Target? {
@@ -78,27 +83,42 @@ class ScreenControl : AccessibilityService() {
             else -> return false
         }
         if (action==Node.ACTION_CLICK && act.arg !in DeviceRules.labels) return false
-        val queue=java.util.ArrayDeque<Node>()
-        queue.add(root)
-        val matches=mutableSetOf<Node>()
-        var budget=400
-        while (queue.isNotEmpty() && budget-->0) {
-            val node=queue.removeFirst()
-            if (node.packageName?.toString()!=target.pkg || node.isPassword) continue
-            if (node.isVisibleToUser && node.isEnabled) {
-                if (action==Node.ACTION_CLICK) {
-                    val labels=listOfNotNull(node.text,node.contentDescription).map { it.toString().trim().lowercase() }.filter { it.isNotEmpty() }
-                    if (node.isClickable && !node.isEditable && !node.isCheckable && labels.isNotEmpty() &&
-                        labels.all { it==act.arg }) matches.add(node)
-                } else if (node.isScrollable && node.actionList.any { it.id==action }) matches.add(node)
-            }
-            for (i in 0 until node.childCount.coerceAtMost(400)) {
-                if (queue.size>=400) return false
-                node.getChild(i)?.let { queue.add(it) }
-            }
-        }
-        if (queue.isNotEmpty() || this.target()!=target) return false
+        val matches=scan(target,root,action)[if(action==Node.ACTION_CLICK) act.arg else "scroll"].orEmpty()
         val node=matches.singleOrNull() ?: return false
         node.performAction(action)
     }.getOrDefault(false)
+    // Only stable, uniquely matched navigation labels can be announced.
+    fun available():List<String> = runCatching {
+        val target=target() ?: return emptyList()
+        val root=rootInActiveWindow ?: return emptyList()
+        scan(target,root,Node.ACTION_CLICK).filter { (label,nodes) ->
+            nodes.size==1 && label in WorkflowRules.taps
+        }.keys.take(8)
+    }.getOrDefault(emptyList())
+
+    private fun scan(target:Target,root:Node,action:Int):Map<String,Set<Node>> {
+        val queue=java.util.ArrayDeque<Node>()
+        queue.add(root)
+        val matches=linkedMapOf<String,MutableSet<Node>>()
+        var budget=400
+        while (queue.isNotEmpty() && budget-->0) {
+            val node=queue.removeFirst()
+            if (node.packageName?.toString()!=target.pkg || node.windowId!=target.window || node.isPassword) continue
+            if (node.isVisibleToUser && node.isEnabled) {
+                if (action==Node.ACTION_CLICK && node.isClickable && !node.isEditable && !node.isCheckable) {
+                    val key=listOfNotNull(node.text,node.contentDescription).map { it.toString().trim().lowercase() }
+                        .filter { it.isNotEmpty() }.distinct().singleOrNull()
+                    if (key!=null && key in DeviceRules.labels) matches.getOrPut(key) { mutableSetOf() }.add(node)
+                } else if (action!=Node.ACTION_CLICK && node.isScrollable && node.actionList.any { it.id==action }) {
+                    matches.getOrPut("scroll") { mutableSetOf() }.add(node)
+                }
+            }
+            if (node.childCount>400) return emptyMap()
+            for (i in 0 until node.childCount) {
+                if (queue.size>=400) return emptyMap()
+                node.getChild(i)?.let { queue.add(it) }
+            }
+        }
+        return if (queue.isEmpty() && this.target()==target) matches else emptyMap()
+    }
 }

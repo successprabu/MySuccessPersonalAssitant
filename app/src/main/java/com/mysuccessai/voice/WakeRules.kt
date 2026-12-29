@@ -2,11 +2,11 @@ package com.mysuccessai.voice
 
 import org.json.JSONObject
 
-enum class WakeAction { WAKE, TIME, BATTERY, STOP, OPEN, HOME, BACK, RECENTS, CONTROL, DOWN, UP, SEARCH, PAUSE, PLAY, NEXT, PREVIOUS }
+enum class WakeAction { CANCEL, LABELS, WAKE, TIME, BATTERY, STOP, OPEN, HOME, BACK, RECENTS, CONTROL, DOWN, UP, SEARCH, PAUSE, PLAY, NEXT, PREVIOUS }
 
 object WakeRules {
-    const val GRAMMAR = """["hey success","hey success what time is it","hey success battery level","hey success stop listening","hey success open assistant","hey success go home","hey success close app","hey success close you tube","hey success close whats app","hey success go back","hey success recent apps","hey success control","hey success scroll down","hey success scroll up","hey success tap search","hey success pause music","hey success resume music","hey success next song","hey success previous song","hey success next track","hey success previous track","do not","don't","never","cancel","[unk]"]"""
-    private val short = setOf("go back","recent apps","scroll down","scroll up","close app",
+    const val GRAMMAR = """["hey success","hey success cancel","hey success list controls","hey success what time is it","hey success battery level","hey success stop listening","hey success open assistant","hey success go home","hey success close app","hey success close you tube","hey success close whats app","hey success go back","hey success recent apps","hey success control","hey success scroll down","hey success scroll up","hey success tap search","hey success pause music","hey success resume music","hey success next song","hey success previous song","hey success next track","hey success previous track","do not","don't","never","cancel","[unk]"]"""
+    private val short = setOf("list controls","tap search","control","go back","recent apps","scroll down","scroll up","close app",
         "pause music","resume music","next track","previous track","stop listening","open assistant")
     // Keep negations in the acoustic vocabulary but never dispatch them.
     private val phrases=short + short.map { "do not $it" } + short.map { "don't $it" }
@@ -22,6 +22,8 @@ object WakeRules {
         }
         val phrase=if (shortcuts && text in short) "hey success $text" else text
         return when(phrase) {
+            "hey success list controls" -> WakeAction.LABELS
+            "hey success cancel" -> WakeAction.CANCEL
             "hey success go back" -> WakeAction.BACK
             "hey success recent apps" -> WakeAction.RECENTS
             "hey success control" -> WakeAction.CONTROL

@@ -14,6 +14,7 @@ import java.util.zip.ZipInputStream
 class WakeService : Service() {
     companion object {
         const val CHANNEL = "hands_free_8"
+        private const val CANCEL_FLOW="com.mysuccessai.voice.CANCEL_FLOW"
         const val STOP = "com.mysuccessai.voice.STOP_WAKE"
         var current: WakeService? = null
             private set
@@ -94,14 +95,21 @@ class WakeService : Service() {
         val stop = Intent(this,WakeService::class.java).setAction(STOP)
         return Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mic)
             .setContentTitle("MySuccess PA • Hands-free")
-            .setContentText(state).setSubText("$minutesLeft min left").setOnlyAlertOnce(true).setOngoing(true)
+            .setContentText(Workflows.progress() ?: state).setSubText("$minutesLeft min left").setOnlyAlertOnce(true).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(PendingIntent.getActivity(this,ID,open,PendingIntent.FLAG_IMMUTABLE))
+            .apply {
+                if (Workflows.progress()!=null) addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Cancel steps",
+                    PendingIntent.getService(this@WakeService,ID+1,Intent(this@WakeService,WakeService::class.java).setAction(CANCEL_FLOW),PendingIntent.FLAG_IMMUTABLE)).build())
+            }
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Stop",
                 PendingIntent.getService(this,ID,stop,PendingIntent.FLAG_IMMUTABLE)).build())
             .build()
     }
 
+    fun flowChanged() {
+        if(running) runCatching { notices.notify(ID,notification()) }
+    }
     private fun update(message: String) {
         if (!running || state == message) return
         state = message
@@ -110,7 +118,13 @@ class WakeService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?,flags: Int,startId: Int): Int {
+        if(intent?.action==CANCEL_FLOW) {
+            Workflows.cancelScreen()
+            if(!running) stopSelf()
+            return START_NOT_STICKY
+        }
         if (intent == null || intent.action == STOP) {
+            Workflows.cancelScreen()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -338,6 +352,10 @@ class WakeService : Service() {
         },250)
     }
     private fun dispatch(action: WakeAction) {
+        if (Workflows.progress()!=null) {
+            Workflows.cancelScreen()
+            if (action!=WakeAction.STOP) { say("Workflow stopped"); return }
+        }
         if (action !in setOf(WakeAction.STOP,WakeAction.WAKE,WakeAction.OPEN)) extendShortcuts()
         when(action) {
             WakeAction.BACK,WakeAction.RECENTS,WakeAction.PAUSE,WakeAction.PLAY,WakeAction.NEXT,WakeAction.PREVIOUS -> {
@@ -346,6 +364,12 @@ class WakeService : Service() {
                 val ok=if (op==Op.BACK || op==Op.RECENTS) VoiceNavigation.active?.global(op)==true else DeviceControls.media(this,op)
                 if (ok) resumeWake(900) else say("Control unavailable")
             }
+            WakeAction.LABELS -> {
+                if (!unlocked() || inCall()) { resumeWake(); return }
+                val labels=ScreenControl.active?.available().orEmpty()
+                say(if (labels.isEmpty()) "No unique supported buttons available." else "Available buttons. "+labels.joinToString(", "))
+            }
+            WakeAction.CANCEL -> { endShortcuts(); resumeWake() }
             WakeAction.CONTROL -> control(null)
             WakeAction.UP -> control(DeviceAction(Op.UP))
             WakeAction.DOWN -> control(DeviceAction(Op.DOWN))
@@ -375,6 +399,7 @@ class WakeService : Service() {
 
     override fun onDestroy() {
         running = false
+        Workflows.cancelScreen()
         localControl.cancel()
         synchronized(pauseLock) { pauseLock.notifyAll() }
         handler.removeCallbacksAndMessages(null)

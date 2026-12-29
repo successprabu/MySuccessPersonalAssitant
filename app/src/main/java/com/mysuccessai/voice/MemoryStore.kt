@@ -18,7 +18,7 @@ class MemoryStore(private val ctx: Context) {
         val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "MySuccessPA.memory.v1"
         (keystore.getKey(alias,null) as? SecretKey)?.let { return it }
-        check(!prefs.contains("vault") && !prefs.contains("place") && !prefs.contains("documents") && !prefs.contains("goals") && !prefs.contains("business") && !prefs.contains("household"))
+        check(!prefs.contains("vault") && !prefs.contains("place") && !prefs.contains("documents") && !prefs.contains("goals") && !prefs.contains("business") && !prefs.contains("household") && !prefs.contains("workflows"))
         val spec = KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256).build()
@@ -40,6 +40,11 @@ class MemoryStore(private val ctx: Context) {
         check(cipher.iv.size == 12)
         val data = cipher.iv + cipher.doFinal(value.toByteArray())
         check(prefs.edit().putString(field,Base64.encodeToString(data,Base64.NO_WRAP)).commit())
+    }
+    fun workflows()=unseal("workflows")?.let(WorkflowRules::decode) ?: emptyList()
+    fun workflows(rows:List<Routine>) {
+        if (rows.isEmpty()) check(prefs.edit().remove("workflows").commit())
+        else seal("workflows",WorkflowRules.encode(rows))
     }
     fun household()=unseal("household")?.let(LifeRules::decode) ?: Household()
     fun household(h:Household) {

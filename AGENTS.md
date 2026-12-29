@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.0 preview covers phases 1–23. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.1 preview covers phases 1–24. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -15,6 +15,7 @@ Kotlin files under `app/src/main/java/com/mysuccessai/voice/` (extensions omitte
 | UI, typed input, speech results and spoken feedback | MainActivity, VoiceStage |
 | “Hey Success”, listening sessions and follow-ups | WakeService, WakeRules, HandsFree, SessionPolicy |
 | Command routing and optional AI interpretation | Commands, AssistantRules, AssistantActions, IntentPlanner, Conversation |
+| Reviewed workflows and screen discovery | Workflows, WorkflowRules, ScreenControl, WakeRules, WakeService |
 | Settings, app launch, media and accessible screen actions | DeviceRules, DeviceControls, PhoneActions, LocalControl, VoiceNavigation, ScreenControl |
 | Contact matching, aliases, calls and missed alerts | ContactMatch, DirectCalls, Calls, CallListener, CallRules |
 | WhatsApp/SMS previews, email and calendar | MessageFeed, MessageRules, Messages, Mail, MailImport, OfficeRules, Agenda |
@@ -65,9 +66,13 @@ Business records use a separate encrypted Book. Store INR amounts in integer pai
 
 Family ownership is an optional local Memory task label. Preserve legacy decoding and completion-based repeats. Household finances use a separate encrypted Household record and INR paise. Bill payment records an expense and advances one monthly cycle using the original day. Never transfer funds. Undo linked payments newest first. Run LifeChecks and see README → Personal life.
 
+## Phase 24
+
+Workflows use an encrypted script list and explicit confirmation per run. Validate the entire 2–8 step plan and exact launcher matches before starting. Require Hands-free and selected apps for screen steps. Recheck package, window and lock state. Announce only unique approved control labels. Keep calls, sends, transactions, permission changes and search submission outside workflows. Run WorkflowChecks and WakeChecks. See README → Workflows for physical tests.
+
 ## Proposed roadmap
 
-Phases 24–25 cover cross-app automation and personalization.
+Phase 25 covers personalization.
 
 ## Product path
 

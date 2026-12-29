@@ -31,6 +31,11 @@ class MainActivity : Activity() {
         dropPrompt()
         hands.stopped(reason)
     }
+    private val workflows by lazy {
+        Workflows(this,{ status.text=it },{ phoneReady() }) { prompt,run ->
+            askChoice(prompt,1,explicitYes=true) { run() }
+        }
+    }
     private val life by lazy { Life(this,personal,agenda,::privateAnswer) }
     private val business by lazy { Business(this,secretary,personal,localAI,::privateAnswer) }
     private val goals by lazy { Goals(this,mail,personal,secretary,localAI,::privateAnswer) }
@@ -406,6 +411,7 @@ class MainActivity : Activity() {
 
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if (phoneReady() && workflows.handle(raw)) return
         if (life.handle(raw)) return
         if (business.handle(raw)) return
         if (goals.handle(raw)) return
@@ -564,7 +570,7 @@ class MainActivity : Activity() {
         move(toggles,preferences)
         move(directSwitch,preferences)
         preferences.addView(action("Screen controls • Choose apps") { ScreenControl.configure(this) },-1,-2)
-        preferences.addView(label("Enable Screen controls in Accessibility. In a selected app say “Hey Success scroll down” or “Hey Success control”, wait for the beep and say “tap Search”.",14,muted),-1,-2)
+        preferences.addView(label("Enable Screen controls in Accessibility. Say “Hey Success list controls” in a selected app. Say “Hey Success control”, wait for the beep and say “tap Search”.",14,muted),-1,-2)
         preferences.addView(action("On-device speech • Language packs") {
             runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
                 .onFailure { status.text="Open speech settings on your phone." }
@@ -614,6 +620,9 @@ class MainActivity : Activity() {
             }
         }
         home.addView(metrics,-1,-2)
+        home.addView(action("Workflows   ·   Run multiple steps   ↗") {
+            if(engine==null && request==null && !confirming && !localAI.busy) { stopReply(); workflows.menu() }
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         home.addView(action("My day   ·   Plans, requests & routines   ↗") {
             if (engine==null) { stopReply(); personal.planner() }
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
@@ -1205,6 +1214,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         stopReply()
         key = ""
+        workflows.destroy()
         tts?.shutdown()
         super.onDestroy()
     }
@@ -1215,6 +1225,7 @@ class MainActivity : Activity() {
         stopReply()
         pendingStart = false
         if (engine != null) finishSession("Paused. Tap to speak again.")
+        workflows.paused()
         goals.stop()
         localAI.lab.close()
         localAI.clear()

@@ -1,8 +1,27 @@
-# MySuccess PA · Phase 23
+# MySuccess PA · Phase 24
 
-Android 8+ • Kotlin • Android SDK 35 • version 3.0 preview
+Android 8+ • Kotlin • SDK 35 • version 3.1 preview
 
-Install over the signed 2.9 preview. No new Android permissions. Open **Home → Personal life** or use Phone commands.
+Install over the signed 3.0 preview. No new Android permissions. Select Phone commands and enable commands. Say “Hey Success”, wait for Listening, then speak a sequence. Type / edit works too.
+
+## Workflows
+
+| Try | Expected behavior |
+| --- | --- |
+| Pause music then set volume to 20 percent | Send a pause request and adjust media volume |
+| Pause music then open Wi-Fi settings | Open the settings page for manual review |
+| Open YouTube then tap Search then search for Tamil songs | Try to fill an empty focused search field. Submit manually |
+| Open Photos then wait two seconds then scroll down then open YouTube | Use selected apps, with a unique scroll target and exact launcher names |
+| Hey Success list controls | Announce up to eight unique supported navigation buttons in an allowed app |
+| Hey Success cancel | Stop remaining steps during hands-free operation |
+
+**Save and review.** Open Home → Workflows. Try Quiet time or Find music, or create your own. Enter 2–8 steps separated by new lines, “then”, “and then”, “பிறகு” or “அடுத்து”. Review before every run. Say “Run workflow Quiet time” after saving it. Short requests support spoken confirmation if Speak, microphone permission and an offline voice are available. Otherwise use the review dialog. Choose a saved item to edit or delete it. Saved scripts are encrypted separately. Do not include private search text. Speech recognition can use a network provider unless Privacy requires on-device speech.
+
+**Setup for screen steps.** Start Hands-free. Under Setup → Screen controls choose ordinary apps only, and enable the Screen controls accessibility service. Select each app involved in an app switch. Return home also needs Voice navigation. Use the exact installed app label. On supported screens try “Hey Success list controls”, then “Hey Success control”, wait for the tone and say “tap Search”. Phone conversation permits “list controls”, “control” and “tap search” without the wake phrase during the 15-second shortcut window. Nearby voices can affect the phone.
+
+**Limits.** Place media and volume first. Directions and network settings can end a sequence before any app launches. Wait 1–5 seconds between actions, 10 seconds total. A workflow expires after 45 seconds. Supported actions are restricted to opening apps, navigation labels, scrolling, search entry, media, volume, settings pages and directions. Workflows do not call, send, pay, grant permissions or submit searches. Outside the assistant the runner checks package and window, and stops on lost access or ambiguity. Some Android versions restrict app switching and some apps expose no suitable control. Completion records requests issued, not verified third-party results. Cancellation cannot undo previous steps. Use Cancel steps in the hands-free notification or check Workflows → Last result.
+
+**Device checks.** Test an unselected app, lock during a wait, cancel before a scroll, duplicate buttons, a populated search field, a missing app and a two-app sequence. Check normal phone commands and call confirmation afterward. Run WorkflowChecks and WakeChecks with the standalone JVM suites.
 
 ## Personal life
 
@@ -197,7 +216,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.0.apk
+    python3 tools/verify_release.py MySuccess-PA-3.1.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -237,7 +256,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.0.apk
+    python3 tools/verify_release.py MySuccess-PA-3.1.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -273,7 +292,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.0.apk
+    python3 tools/verify_release.py MySuccess-PA-3.1.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -298,7 +317,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.0.apk
+    python3 tools/verify_release.py MySuccess-PA-3.1.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -340,7 +359,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.0.apk
+    python3 tools/verify_release.py MySuccess-PA-3.1.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -354,7 +373,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.0.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.1.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

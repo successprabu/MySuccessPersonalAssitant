@@ -19,6 +19,11 @@ fun main(args: Array<String>) {
         "hey success battery level" to WakeAction.BATTERY,
         "hey success what time is it" to WakeAction.TIME,
         "hey success stop listening" to WakeAction.STOP)
+    check(WakeRules.detect(result("hey success list controls"))==WakeAction.LABELS)
+    check(WakeRules.detect(result("list controls"))==null)
+    check(WakeRules.detect(result("list controls"),true)==WakeAction.LABELS)
+    check(WakeRules.detect(result("do not tap search"),true)==null)
+    check(WakeRules.detect(result("hey success cancel"))==WakeAction.CANCEL)
     allowed.forEach { (s, action) -> check(WakeRules.detect(result(s)) == action) }
     for (s in listOf("hey","success","[unk]","[unk] hey success","hey success open mail",
         "hey success answer call","hey success read messages","hey success call home","hey success volume up"))
