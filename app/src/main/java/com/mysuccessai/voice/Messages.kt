@@ -1,0 +1,207 @@
+package com.mysuccessai.voice
+
+import android.app.*
+import android.content.Intent
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.view.*
+import android.widget.*
+import java.text.DateFormat
+import java.util.Date
+
+class Messages(private val host: Activity, private val tamil: () -> Boolean,
+               private val announceSummary: (String) -> Unit,
+               private val speech: () -> TextToSpeech?, private val mode: () -> Mode,
+               private val model: () -> String, private val key: () -> String) {
+    private val prefs = MessageFeed.prefs(host)
+    private var dictation: EditText? = null
+    private var active: ChatRequest? = null
+    private fun toast(text: String) = Toast.makeText(host,text,Toast.LENGTH_LONG).show()
+    private fun unlocked() = !host.getSystemService(KeyguardManager::class.java).isDeviceLocked
+    private fun dialog(title: String) = AlertDialog.Builder(host).setTitle(title).setNegativeButton("Close",null)
+    private fun AlertDialog.Builder.display(): AlertDialog {
+        val d = create()
+        d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        d.show()
+        return d
+    }
+    private fun choose(title: String, options: List<String>, pick: (Int) -> Unit) {
+        dialog(title).setItems(options.toTypedArray()) { _,i -> pick(i) }.display()
+    }
+    private fun access() {
+        dialog("Notification access").setMessage("Android grants broad access to notifications. MySuccess PA uses the default Phone app for call tracking and, with message previews enabled, WhatsApp and the default SMS app. Choose MySuccess PA in settings and return here.")
+            .setPositiveButton("Settings") { _,_ -> host.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }.display()
+    }
+    fun show(view: InboxView? = null) {
+        if (!unlocked()) return
+        if (!prefs.getBoolean("enabled",false)) {
+            dialog("Enable message previews?").setMessage("Keep up to 80 new WhatsApp, WhatsApp Business and SMS notification previews in memory. Android notification access is shared with Calls. No message is sent to AI without a separate request. Turn this off in Messages to clear previews.")
+                .setPositiveButton("Enable") { _,_ ->
+                    prefs.edit().putBoolean("enabled",true).apply()
+                    if (CallListener.connected) show(view) else access()
+                }.display()
+            return
+        }
+        val all = MessageFeed.rows(InboxView.ALL)
+        val unread = all.filterNot { it.reviewed }
+        val sms = unread.count { it.source == "SMS" }
+        val wa = unread.size - sms
+        val urgent = unread.count { it.important }
+        val summary = if (tamil()) "புதிய செய்திகள்: வாட்ஸ்அப் $wa, குறுஞ்செய்தி $sms. முக்கிய செய்திகள் $urgent."
+            else "New previews: $wa WhatsApp, $sms SMS. $urgent flagged as important."
+        if (view != null && !CallListener.connected) return access()
+        if (view == InboxView.SUMMARY) return announceSummary(summary)
+        if (view != null) {
+            val rows = MessageFeed.rows(view)
+            if (rows.isEmpty()) {
+                dialog("No previews yet").setMessage("Try a new incoming message with notification previews enabled. Hidden, grouped or sensitive alerts may be skipped.").display()
+                return
+            }
+            choose("Messages  •  ${rows.size}",rows.map {
+                val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.time))
+                (if (it.reviewed) "" else "● ") + (if (it.important) "★ " else "") + it.title + "\n" + it.source + "   " + time
+            }) { compose(rows[it]) }
+            return
+        }
+        val on = prefs.getBoolean("announce",false)
+        val connection = if (CallListener.connected) "Connected" else "Access needed"
+        choose("Messages  •  $connection\n$summary",listOf("All previews","WhatsApp","SMS","★ Important",
+            "Read summary","Announce new messages  •  " + if (on) "On" else "Off",
+            "Notification access","Clear previews","Disable & clear previews")) { i ->
+            when(i) {
+                in 0..4 -> show(InboxView.values()[i])
+                5 -> { prefs.edit().putBoolean("announce",!on).apply(); show() }
+                6 -> access()
+                7 -> { MessageFeed.clear(); show() }
+                8 -> { prefs.edit().clear().apply(); MessageFeed.clear(); toast("Message previews disabled") }
+            }
+        }
+    }
+    private fun valid(item: Preview): Boolean {
+        if (unlocked() && MessageFeed.current(item)) return true
+        toast("Preview changed or expired. Reopen Messages.")
+        return false
+    }
+    private fun read(item: Preview) {
+        if (!valid(item)) return
+        val engine = speech() ?: return toast("Speech unavailable")
+        val lang = if (item.body.any { it in '\u0B80'..'\u0BFF' }) "ta" else "en"
+        val offline = engine.voices?.firstOrNull { it.locale.language == lang && !it.isNetworkConnectionRequired }
+        if (offline == null || engine.setVoice(offline) != TextToSpeech.SUCCESS) return toast("Install an offline $lang voice first.")
+        engine.speak(item.body,TextToSpeech.QUEUE_FLUSH,null,"preview")
+    }
+    private fun compose(item: Preview) {
+        if (!valid(item)) return
+        item.reviewed = true
+        val pad = (18 * host.resources.displayMetrics.density).toInt()
+        val box = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL; setPadding(pad,0,pad,pad) }
+        val draft = EditText(host).apply {
+            hint = "Type a reply or dictate below"
+            minLines = 2
+            isSaveEnabled = false
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        val note = TextView(host).apply { textSize = 15f }
+        fun button(label: String, tap: () -> Unit) {
+            box.addView(Button(host).apply { text = label; isAllCaps = false; setOnClickListener { tap() } },-1,-2)
+        }
+        val window = dialog(item.source + "  •  " + item.title).setView(ScrollView(host).apply { addView(box) }).create()
+        window.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        box.addView(TextView(host).apply { text = item.body; textSize = 18f })
+        button("Read aloud") { read(item) }
+        box.addView(note)
+        box.addView(draft,-1,-2)
+        button("Dictate reply") {
+            if (!valid(item)) return@button
+            speech()?.stop()
+            dictation = draft
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE,if (tamil()) "ta-IN" else "en-IN")
+            runCatching { host.startActivityForResult(intent,51) }.onFailure {
+                dictation = null
+                toast("Use the microphone on your keyboard instead.")
+            }
+        }
+        button("AI reply or English translation") {
+            if (!valid(item)) return@button
+            if (mode() == Mode.PHONE) {
+                note.text = "Select Laptop or Ollama Cloud on the home screen, then reopen Messages."
+                return@button
+            }
+            choose(mode().title,WritingTask.values().map { it.label }) { index ->
+                val task = WritingTask.values()[index]
+                val input = if (task == WritingTask.POLISH) draft.text.toString() else item.body
+                if (input.isBlank() || MessageRules.sensitive(input)) {
+                    note.text = "Add text first. Sensitive text is excluded."
+                } else {
+                    dialog("Send this text to ${mode().title}?").setMessage(input)
+                        .setPositiveButton("Continue") { _,_ ->
+                            if (valid(item)) generate(task,input,item,note,draft)
+                        }.display()
+                }
+            }
+        }
+        if (item.reply != null) {
+            button("Review reply") {
+                val text = draft.text.toString().trim()
+                if (text.isEmpty()) { draft.error = "Enter a reply"; return@button }
+                if (!valid(item)) return@button
+                dialog("Reply via ${item.source} to ${item.title}?").setMessage(text)
+                    .setPositiveButton("Send") { _,_ ->
+                        if (MessageFeed.send(host,item,text)) {
+                            toast("Reply handed to ${item.source}. Check the conversation for delivery.")
+                            window.dismiss()
+                        } else toast("Reply unavailable. Check the original conversation.")
+                    }.display()
+            }
+        } else note.text = "No quick reply available. Select and copy the draft, then open the conversation."
+        if (item.open != null) button("Open in ${item.source}") {
+            if (valid(item)) runCatching { item.open.send(); window.dismiss() }.onFailure { toast("Notification expired") }
+        }
+        window.setOnDismissListener { stop(); dictation = null; speech()?.stop() }
+        window.show()
+    }
+
+    fun dictated(data: Intent?) {
+        val field = dictation
+        dictation = null
+        val words = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (unlocked() && field?.isAttachedToWindow == true && !words.isNullOrBlank()) {
+            if (field.text.isNotEmpty()) field.append(" ")
+            field.append(words)
+        }
+    }
+    fun stop() {
+        active?.cancel()
+        active = null
+    }
+    private fun generate(task: WritingTask, text: String, item: Preview, note: TextView, draft: EditText) {
+        stop()
+        val client = ChatRequest()
+        active = client
+        val target = mode()
+        val token = key()
+        val payload = MessageRules.payload(model(),task,text,tamil())
+        val before = draft.text.toString()
+        note.text = "Working…"
+        Thread {
+            val result = runCatching { client.send(target,payload,token) }
+            host.runOnUiThread {
+                if (active !== client || !note.isAttachedToWindow || !valid(item)) return@runOnUiThread
+                active = null
+                result.onSuccess {
+                    if (task == WritingTask.TRANSLATE || before != draft.text.toString() ||
+                        (task == WritingTask.REPLY && before.isNotBlank())) {
+                        note.text = task.label + "\n" + it
+                        note.setTextIsSelectable(true)
+                    } else {
+                        draft.setText(it)
+                        note.text = "Review and edit the suggestion before sending."
+                    }
+                }.onFailure { note.text = "Check the selected Ollama model and connection." }
+            }
+        }.start()
+    }
+}

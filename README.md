@@ -1,12 +1,32 @@
-# MySuccess Voice · Phase 4
+# MySuccess PA · Phase 5
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.4
+Android 8+ • Kotlin • Android SDK 35 • version 0.5
 
-Install **MySuccess Voice 4** over the signed Phase 3 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed Phase 4 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## WhatsApp and SMS previews
+
+1. Open **Messages → Enable**. This is a separate opt-in even if Calls already has access. If prompted, grant MySuccess PA notification access in Android Settings and return. The Calls and Messages features share one Android listener. Revoking system access stops both.
+2. Ask someone to send a new WhatsApp or SMS message with the conversation closed. The source app must show the message preview in a notification. Try “Urgent meeting at 10:30” to test the priority flag.
+3. In Messages, open **All previews**, **WhatsApp**, **SMS** or **Important**. The dot means not yet reviewed in MySuccess PA. The star is a keyword match in English or Tamil. This is a hint, not a guarantee of urgency.
+4. Select an item. **Read aloud** uses an installed offline English or Tamil voice. **Announce new messages** is off by default and speaks only the app name and arrival, including when locked. Android ring settings and offline voice availability affect playback.
+5. Type or dictate a draft. Dictation uses the phone's speech recognition provider, which may process audio online. For supported notifications, use **Review reply**, check the conversation and full text, then tap **Send**. Check delivery in the original app. If the notification changes, reopen the preview. If no compatible quick reply is available, copy your draft and open the conversation yourself.
+6. For AI suggestions, select Laptop or Ollama Cloud on the home screen and start a session. Return to Messages and choose **AI reply or English translation**. Review the text and destination before continuing. Suggest reply and Translate use the selected incoming preview. Polish uses your own draft. The request does not include chat history, separately stored contact details or other previews. A cloud request shares the displayed text with Ollama. Avoid sending confidential material. AI output never triggers a phone command or automatic reply.
+
+| Phone commands mode | Tamil |
+| --- | --- |
+| Read WhatsApp messages | வாட்ஸ்அப் செய்திகள் |
+| Read SMS | குறுஞ்செய்திகள் |
+| Important messages | முக்கிய செய்திகள் |
+| Message summary | செய்தி சுருக்கம் |
+
+The first three commands open lists so you choose what to hear. The summary counts new previews, not the full unread count in another app. No USB connection is needed for these lists or manual replies.
+
+**Limits and privacy.** The listener keeps up to 80 active notification previews in memory, one per notification key. There is no history import. Dismissing the source notification, clearing previews, disabling the feature or restarting the process removes corresponding entries. Grouped summaries, notifications without visible text and alerts matching common code or password patterns may be omitted. Pattern matching can miss secrets or hide harmless messages. Use **Messages → Disable & clear previews** to stop preview collection while retaining Calls.
 
 ## Call management
 
-1. Open **Calls → Phone notification access**. Read the disclosure and choose MySuccess Voice 4 in Android settings if you want tracking. Android grants broad notification visibility. The listener filters by the default Phone package and processes incoming and missed alerts only. To stop access, use the same Settings page.
+1. Open **Calls → Phone notification access**. Read the disclosure and choose MySuccess PA in Android settings if you want tracking. Android grants broad notification visibility. Call tracking filters by the default Phone package. Message previews are optional. To stop access, use the same Settings page.
 2. Return to Calls and check for **Connected**. Use **Announce callers** to opt in to hearing names aloud, including while locked. Select English or Tamil on the main screen. Install an offline voice for that language and use normal ringer mode with Do Not Disturb off.
 3. Test with a second phone. Let one call ring out. Open **Missed calls**, choose its entry and verify the recipient in Phone or Messages. For a saved name the app can search Contacts. For a hidden or unavailable number, enter the recipient manually. The app never sends SMS or places a callback automatically.
 4. For voice controls select **Phone commands**, keep Commands enabled, unlock the phone and tap the mic. No laptop or AI account is needed for call management.
@@ -66,7 +86,7 @@ Only final results are matched against local rules. Use AM/PM for 12-hour times.
 - Microphone for speech. The device recognition service may use online processing. Offline support and mixed-language accuracy depend on the device.
 - Camera permission for the flashlight and camera commands. Contacts permission for searching by name. Both are requested on demand. You can decline them and continue using other features.
 - Android also grants audio settings and alarm permissions at installation. No call log, SMS or direct calling permission is requested.
-- The app saves preferences and the local alerts described above. Contact search results and speech transcripts stay in memory. Cloud chat is optional.
+- The app saves preferences and local call alerts. Message previews are held in memory. Contact search results and speech transcripts stay in memory. Cloud chat is optional.
 
 ## Build and test
 
@@ -90,5 +110,10 @@ For conversation tests use Kotlin 2.1 with the JVM org.json:json:20240303 jar on
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation}.kt tests/ChatChecks.kt -cp json-20240303.jar -include-runtime -d chat-tests.jar
     java -cp chat-tests.jar:json-20240303.jar com.mysuccessai.voice.ChatChecksKt
+
+Run the messaging tests with the same JSON jar.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/MessageRules.kt tests/MessageChecks.kt -cp json-20240303.jar -include-runtime -d messages.jar
+    java -cp messages.jar:json-20240303.jar com.mysuccessai.voice.MessageChecksKt
 
 On a phone, try each command above. Verify permission denial, missing apps, multiple contact matches and an ambiguous alarm time. Test “Open YouTube” with commands off, then on. Press Home while listening and verify the app stops listening. Confirm that the dialer waits for a tap. Delete any test alarm afterward.

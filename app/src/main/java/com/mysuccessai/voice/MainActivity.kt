@@ -15,6 +15,9 @@ import android.view.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private val messages by lazy {
+        Messages(this, { tamil }, { answer(it) }, { tts }, { mode }, { model }, { key })
+    }
     private val calls by lazy {
         Calls(this, { answer(it) }, { actions.run(Command.Person(it,true)) })
     }
@@ -126,6 +129,7 @@ class MainActivity : Activity() {
         if (mode == Mode.PHONE) {
             if (!commands.isChecked) return
             val phrase = NaturalLanguage.normalize(text)
+            MessageRules.route(phrase)?.let { messages.show(it); return }
             if (calls.handle(phrase)) return
             val now = java.util.Date()
             val locale = Locale.forLanguageTag(if (tamil) "ta-IN" else "en-IN")
@@ -228,8 +232,8 @@ class MainActivity : Activity() {
         root.setPadding(dp(22), dp(24), dp(22), dp(24))
         scroll.addView(root)
         setContentView(scroll)
-        root.addView(label("M Y S U C C E S S", 13, mint))
-        root.addView(label("Voice assistant", 30, "#FFFFFF"))
+        root.addView(label("P E R S O N A L   A S S I S T A N T", 13, mint))
+        root.addView(label("MySuccess PA", 30, "#FFFFFF"))
         modeButton = action("Phone commands  ▾") { selectMode() }
         root.addView(modeButton,-1,-2)
         val languages = LinearLayout(this).apply {
@@ -287,9 +291,14 @@ class MainActivity : Activity() {
         toggles.addView(commands)
         toggles.addView(spoken)
         root.addView(toggles)
-        root.addView(action("Calls  •  Missed calls & reminders") {
+        val tools = LinearLayout(this)
+        tools.addView(action("Messages") {
+            if (engine == null) { stopReply(); messages.show() }
+        }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd = dp(6) })
+        tools.addView(action("Calls") {
             if (engine == null) { stopReply(); calls.dashboard() }
-        },-1,-2)
+        },LinearLayout.LayoutParams(0,-2,1f))
+        root.addView(tools,-1,-2)
         val panel = column().apply {
             background = shape(card)
             setPadding(dp(18),dp(12),dp(18),dp(12))
@@ -311,6 +320,9 @@ class MainActivity : Activity() {
                 .setMessage(listOf(
                     "What time is it?  ·  Battery level", "இன்று என்ன தேதி  ·  மணி என்ன",
                     "For AI chat, tap Phone commands and choose Laptop or Cloud.",
+                    "Read WhatsApp messages  ·  Read SMS",
+                    "Important messages  ·  Message summary",
+                    "முக்கிய செய்திகள்  ·  செய்தி சுருக்கம்",
                     "Call summary  ·  Missed calls  ·  Call back",
                     "Remind me to call back in 15 minutes",
                     "Busy reply  ·  Answer call  ·  Decline call",
@@ -464,7 +476,13 @@ class MainActivity : Activity() {
         } catch (_: RuntimeException) { finishSession("Speech service unavailable. Try again.") }
     }
 
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code,result,data)
+        if (code == 51) messages.dictated(if (result == RESULT_OK) data else null)
+    }
+
     override fun onStop() {
+        messages.stop()
         actions.reset()
         super.onStop()
     }

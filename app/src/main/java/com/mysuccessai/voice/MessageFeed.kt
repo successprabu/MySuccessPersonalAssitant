@@ -1,0 +1,99 @@
+package com.mysuccessai.voice
+
+import android.app.*
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Bundle
+import android.provider.Telephony
+import android.service.notification.StatusBarNotification
+import android.speech.tts.TextToSpeech
+
+class Preview(val key: String, val source: String, val title: String, val body: String,
+              val time: Long, val open: PendingIntent?, val reply: Notification.Action?) {
+    val important = MessageRules.important(body)
+    var reviewed = false
+}
+
+// Android dispatches notification callbacks and UI interactions on the main thread.
+object MessageFeed {
+    private val items = mutableMapOf<String, Preview>()
+    private var voice: TextToSpeech? = null
+    fun prefs(ctx: Context) = ctx.getSharedPreferences("messages",Context.MODE_PRIVATE)
+    fun current(p: Preview) = items[p.key] === p
+    fun remove(key: String) { items.remove(key) }
+    fun clear() {
+        items.clear()
+        voice?.shutdown()
+        voice = null
+    }
+    fun rows(view: InboxView) = items.values.filter {
+        when(view) {
+            InboxView.IMPORTANT -> it.important
+            InboxView.WHATSAPP -> it.source.startsWith("WhatsApp")
+            InboxView.SMS -> it.source == "SMS"
+            else -> true
+        }
+    }.sortedByDescending { it.time }
+
+    fun posted(ctx: Context, sbn: StatusBarNotification) {
+        val settings = prefs(ctx)
+        if (!settings.getBoolean("enabled",false)) return
+        val source = MessageRules.channel(sbn.packageName,Telephony.Sms.getDefaultSmsPackage(ctx)) ?: return
+        val n = sbn.notification
+        val previous = items.remove(sbn.key)
+        if (sbn.isOngoing || n.flags and Notification.FLAG_GROUP_SUMMARY != 0 ||
+            n.category == Notification.CATEGORY_CALL || n.category == Notification.CATEGORY_MISSED_CALL) return
+        val extras = n.extras
+        val last = (extras.getParcelableArray(Notification.EXTRA_MESSAGES)?.lastOrNull() as? Bundle)
+        if (n.category != Notification.CATEGORY_MESSAGE && last == null && source != "SMS") return
+        val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
+        val body = (last?.getCharSequence("text") ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
+            ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
+        if (title.isBlank() || body.isBlank() || MessageRules.sensitive(body)) return
+        val action = n.actions.orEmpty().firstOrNull { a ->
+            a.actionIntent?.creatorPackage == sbn.packageName &&
+                a.remoteInputs?.any { it.allowFreeFormInput } == true &&
+                (a.semanticActionCompat() || a.title?.toString()?.lowercase() in setOf("reply","பதிலளி","பதில்"))
+        }
+        val item = Preview(sbn.key,source,title.take(120),body.take(2000),sbn.postTime,n.contentIntent,action)
+        val repeated = previous?.title == item.title && previous.body == item.body
+        if (repeated) item.reviewed = previous!!.reviewed
+        items[item.key] = item
+        if (items.size > 80) items.values.minByOrNull { it.time }?.let { remove(it.key) }
+        if (!repeated && settings.getBoolean("announce",false)) announce(ctx,item)
+    }
+
+    private fun Notification.Action.semanticActionCompat() =
+        android.os.Build.VERSION.SDK_INT >= 28 && semanticAction == Notification.Action.SEMANTIC_ACTION_REPLY
+
+    fun send(ctx: Context, p: Preview, body: String): Boolean {
+        if (!current(p) || body.isBlank() || ctx.getSystemService(KeyguardManager::class.java).isDeviceLocked) return false
+        val action = p.reply ?: return false
+        val input = action.remoteInputs?.firstOrNull { it.allowFreeFormInput } ?: return false
+        val intent = Intent()
+        val result = Bundle().apply { putCharSequence(input.resultKey,body) }
+        return runCatching {
+            RemoteInput.addResultsToIntent(arrayOf(input),intent,result)
+            action.actionIntent.send(ctx,0,intent)
+            remove(p.key)
+        }.isSuccess
+    }
+
+    private fun announce(ctx: Context,p: Preview) {
+        if (ctx.getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL ||
+            ctx.getSystemService(NotificationManager::class.java).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL) return
+        voice?.shutdown()
+        voice = TextToSpeech(ctx.applicationContext) { result ->
+            android.os.Handler(ctx.mainLooper).post {
+                if (result != TextToSpeech.SUCCESS || !current(p) || !prefs(ctx).getBoolean("announce",false)) return@post
+                val tamil = CallStore(ctx).tamil
+                val t = voice ?: return@post
+                val lang = if (tamil) "ta" else "en"
+                val offline = t.voices?.firstOrNull { it.locale.language == lang && !it.isNetworkConnectionRequired } ?: return@post
+                if (t.setVoice(offline) == TextToSpeech.SUCCESS)
+                    t.speak(if (tamil) "புதிய ${p.source} செய்தி" else "New ${p.source} message",TextToSpeech.QUEUE_FLUSH,null,"new")
+            }
+        }
+    }
+}

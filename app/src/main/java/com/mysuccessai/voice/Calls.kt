@@ -27,7 +27,7 @@ class Calls(private val host: Activity, private val reply: (String) -> Unit,
     }
     private fun access() {
         AlertDialog.Builder(host).setTitle("Phone notification access")
-            .setMessage("Android grants broad notification visibility. MySuccess processes only default Phone call alerts. It keeps up to 200 alert names or numbers and times locally, with no cloud sync. Only today's entries appear. Older entries drop on the next call or when you clear history. Enable MySuccess Voice 4 in Settings. You can revoke access there.")
+            .setMessage("Android grants broad notification visibility. MySuccess processes default Phone call alerts and, if enabled separately, WhatsApp and SMS previews. It keeps up to 200 alert names or numbers and times locally, with no cloud sync. Only today's entries appear. Older entries drop on the next call or when you clear history. Enable MySuccess PA in Settings. You can revoke access there.")
             .setPositiveButton("Open settings") { _, _ -> launch(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
             .setNegativeButton("Cancel",null).show()
     }

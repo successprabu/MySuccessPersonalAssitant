@@ -14,6 +14,6 @@ $models = (Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 
 if (!$models) { throw 'Start Ollama and download a model first.' }
 & $adb -d reverse tcp:11434 tcp:11434
 if ($LASTEXITCODE -ne 0) { throw 'Connect one USB phone and approve USB debugging on it.' }
-Write-Host 'Choose Laptop in MySuccess Voice 4 and use one of these installed model names.'
+Write-Host 'Choose Laptop in MySuccess PA and use one of these installed model names.'
 $models | Select-Object -ExpandProperty name
 Write-Host 'Run this script with -Disconnect when finished.'

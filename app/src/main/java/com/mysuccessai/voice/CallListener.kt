@@ -59,6 +59,7 @@ class CallListener : NotificationListenerService() {
     override fun onListenerDisconnected() { disconnect() }
     override fun onDestroy() { disconnect(); super.onDestroy() }
     private fun disconnect() {
+        MessageFeed.clear()
         connected = false
         seen.clear()
         stopRinging()
@@ -71,10 +72,12 @@ class CallListener : NotificationListenerService() {
     }
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        MessageFeed.remove(sbn.key)
         seen.remove(sbn.key)
         if (ringingKey == sbn.key) stopRinging()
     }
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (connected) runCatching { MessageFeed.posted(this,sbn) }
         if (!connected || sbn.packageName != getSystemService(TelecomManager::class.java)?.defaultDialerPackage) return
         val n = sbn.notification
         if ((n.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
