@@ -32,6 +32,39 @@ class WakeService : Service() {
     private var routeRequested = false
     private var endAt = 0L
     private var minutes = 15
+    private var profile = 0
+    private var batteryGuard = true
+    private val pauseLock = Object()
+    val minutesLeft get() = SessionPolicy.remaining(endAt,SystemClock.elapsedRealtime())
+    private fun lowPower(): Boolean {
+        if (!batteryGuard) return false
+        val battery = getSystemService(BatteryManager::class.java)
+        return SessionPolicy.lowBattery(battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY),battery.isCharging)
+    }
+    private val monitor = object : Runnable {
+        override fun run() {
+            if (!running) return
+            if (lowPower()) { fail("Hands-free off • Battery at 15% or below"); return }
+            screen.get()?.wakeStatus()
+            if (notices.areNotificationsEnabled()) notices.notify(ID,notification())
+            else { fail("Hands-free off • Notifications disabled"); return }
+            handler.postDelayed(this,60000)
+        }
+    }
+    private fun inCall(): Boolean {
+        val mode = audio.mode
+        return mode==AudioManager.MODE_IN_CALL || mode==AudioManager.MODE_IN_COMMUNICATION
+    }
+    private fun waitForResume() {
+        synchronized(pauseLock) {
+            while (running) {
+                val now = SystemClock.elapsedRealtime()
+                val waitMs = minOf(endAt-now,if (held) Long.MAX_VALUE else resumeAt-now)
+                if (waitMs <= 0) return
+                pauseLock.wait(waitMs)
+            }
+        }
+    }
     var followUps = false
         private set
     var state = "Loading offline model…"
@@ -49,7 +82,7 @@ class WakeService : Service() {
         val stop = Intent(this,WakeService::class.java).setAction(STOP)
         return Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mic)
             .setContentTitle("MySuccess PA • Hands-free")
-            .setContentText(state).setOnlyAlertOnce(true).setOngoing(true)
+            .setContentText(state).setSubText("$minutesLeft min left").setOnlyAlertOnce(true).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(PendingIntent.getActivity(this,ID,open,PendingIntent.FLAG_IMMUTABLE))
             .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Stop",
@@ -71,11 +104,16 @@ class WakeService : Service() {
         }
         if (running) return START_NOT_STICKY
         minutes = WakeRules.minutes(intent.getIntExtra("minutes",15))
+        profile = intent.getIntExtra("profile",0)
+        batteryGuard = intent.getBooleanExtra("guard",true)
         headset = intent.getBooleanExtra("headset",false)
         followUps = intent.getBooleanExtra("follow",false)
         notices.createNotificationChannel(NotificationChannel(CHANNEL,"Hands-free microphone",NotificationManager.IMPORTANCE_LOW))
         try {
+            val duration = minutes * 60000L
+            endAt = SystemClock.elapsedRealtime()+duration
             startForeground(ID,notification())
+            if (lowPower()) { fail("Hands-free needs more than 15% battery or a charger."); return START_NOT_STICKY }
             if (!notices.areNotificationsEnabled() || notices.getNotificationChannel(CHANNEL).importance == 0) {
                 fail("Enable hands-free notifications to show the Stop control.")
                 return START_NOT_STICKY
@@ -83,8 +121,7 @@ class WakeService : Service() {
             current = this
             running = true
             screen.get()?.wakeStatus()
-            val duration = minutes * 60000L
-            endAt = SystemClock.elapsedRealtime()+duration
+            handler.postDelayed(monitor,60000)
             lock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MySuccessPA:voice").apply { acquire(duration) }
             handler.postDelayed({ stopSelf() },duration)
@@ -95,7 +132,7 @@ class WakeService : Service() {
                     voiceReady = result == TextToSpeech.SUCCESS && offline!=null && t.setVoice(offline)==TextToSpeech.SUCCESS
                 }
             }
-            if (headset) route()
+            if (headset) runCatching { route() }
             Thread({ listenLoop() },"PA-offline-wake").start()
         } catch (_: Exception) { fail("Could not start hands-free. Check microphone and headset permissions.") }
         return START_NOT_STICKY
@@ -140,8 +177,8 @@ class WakeService : Service() {
                 Recognizer(model,16000f,WakeRules.GRAMMAR).use { recognizer ->
                     recognizer.setWords(true)
                     while (running && SystemClock.elapsedRealtime() < endAt) {
-                        if (held || SystemClock.elapsedRealtime() < resumeAt) { Thread.sleep(100); continue }
-                        if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                        if (held || SystemClock.elapsedRealtime() < resumeAt) { waitForResume(); continue }
+                        if (inCall()) {
                             handler.post { update("Paused for call") }
                             Thread.sleep(1200)
                             continue
@@ -177,14 +214,16 @@ class WakeService : Service() {
             }?.let { mic.setPreferredDevice(it) }
             mic.startRecording()
             check(mic.recordingState==AudioRecord.RECORDSTATE_RECORDING)
-            val gate = SilenceGate()
+            val gate = SilenceGate(profile)
+            val polls = AudioPoll()
             val frame = ShortArray(1600)
             var lastRoute = -1
             var result: WakeAction? = null
             while (running && !held && result==null && SystemClock.elapsedRealtime()<endAt) {
                 val n = mic.read(frame,0,frame.size)
                 check(n>0)
-                val type = mic.routedDevice?.type ?: 0
+                val now = SystemClock.elapsedRealtime()
+                val type = if (polls.route(now)) mic.routedDevice?.type ?: 0 else lastRoute
                 if (lastRoute!=type) {
                     lastRoute = type
                     val label = when(type) {
@@ -194,7 +233,7 @@ class WakeService : Service() {
                     }
                     handler.post { if (!held) update("Say Hey Success • $label") }
                 }
-                if (audio.mode == AudioManager.MODE_IN_CALL || audio.mode == AudioManager.MODE_IN_COMMUNICATION) break
+                if (polls.mode(now) && inCall()) break
                 gate.feed(frame,n) { samples,count ->
                     if (recognizer.acceptWaveForm(samples,count))
                         result = WakeRules.detect(recognizer.result)
@@ -211,8 +250,13 @@ class WakeService : Service() {
     fun pauseForCommand(ready: () -> Unit) {
         held = true
         update("Listening for a command")
+        val deadline = SystemClock.elapsedRealtime()+2500
         fun checkReleased() {
             if (!running || !held) return
+            if (recording && SystemClock.elapsedRealtime() >= deadline) {
+                fail("Microphone busy. Close other audio apps and try again.")
+                return
+            }
             if (recording) handler.postDelayed({ checkReleased() },60)
             else ready()
         }
@@ -222,6 +266,7 @@ class WakeService : Service() {
         if (!running) return
         resumeAt = SystemClock.elapsedRealtime()+delay
         held = false
+        synchronized(pauseLock) { pauseLock.notifyAll() }
     }
     private fun dispatch(action: WakeAction) {
         when(action) {
@@ -248,6 +293,7 @@ class WakeService : Service() {
 
     override fun onDestroy() {
         running = false
+        synchronized(pauseLock) { pauseLock.notifyAll() }
         handler.removeCallbacksAndMessages(null)
         if (current === this) current=null
         speaker?.shutdown()

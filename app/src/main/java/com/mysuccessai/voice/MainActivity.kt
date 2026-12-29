@@ -90,6 +90,68 @@ class MainActivity : Activity() {
         else readQueued = true
     }
 
+    private var leftAt = -1L
+    private var editor: android.app.AlertDialog? = null
+
+    private fun endSession() {
+        pendingStart = false
+        hands.stop()
+        if (engine != null) finishSession("Stopped")
+        actions.reset()
+        clearChat()
+        key = ""
+        model = ""
+        mode = Mode.PHONE
+        modeButton.text = mode.title + "  ▾"
+        commands.visibility = View.VISIBLE
+        choose(tamil)
+        status.text = "Session ended"
+    }
+
+    private fun privacy() {
+        val options = arrayOf("End session on return after 5 minutes away",
+            "Require on-device speech recognition (Android 12+)")
+        val keys = arrayOf("expire", "offlineSpeech")
+        val dialog = android.app.AlertDialog.Builder(this)
+            .setTitle("Privacy • " + mode.title)
+            .setMultiChoiceItems(options, BooleanArray(keys.size) { prefs.getBoolean(keys[it],false) }) { _,i,on ->
+                prefs.edit().putBoolean(keys[i],on).apply()
+            }
+            .setPositiveButton("Done",null)
+            .setNeutralButton("Permissions") { _,_ -> settings.performClick() }
+            .setNegativeButton("End session") { _,_ -> endSession() }
+            .create()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.show()
+    }
+
+    private fun typeCommand() {
+        if (engine != null || getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
+        hands.reset()
+        stopReply()
+        val field = EditText(this).apply {
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            setText(transcript.text)
+            selectAll()
+        }
+        editor = android.app.AlertDialog.Builder(this).setTitle(mode.title)
+            .setView(field).setNegativeButton("Cancel",null)
+            .setPositiveButton(if (mode != Mode.PHONE) "Ask" else if (commands.isChecked) "Run" else "Keep text") { _,_ ->
+                val input = field.text.toString().trim()
+                if (input.isNotEmpty() && engine == null && !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) {
+                    transcript.text = input
+                    reply.visibility = View.GONE
+                    clear.isEnabled = true
+                    status.text = "Ready"
+                    respond(input)
+                }
+            }.create().also {
+                it.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                it.show()
+            }
+    }
+
     private fun selectMode() {
         stopReply()
         val box = column().apply { setPadding(dp(20),dp(6),dp(20),dp(6)) }
@@ -272,8 +334,12 @@ class MainActivity : Activity() {
         root.setPadding(dp(22), dp(24), dp(22), dp(24))
         scroll.addView(root)
         setContentView(scroll)
-        root.addView(label("P E R S O N A L   A S S I S T A N T", 13, mint))
-        root.addView(label("MySuccess PA", 30, "#FFFFFF"))
+
+        root.addView(LinearLayout(this).apply {
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            addView(label("MySuccess PA", 26, "#FFFFFF"),LinearLayout.LayoutParams(0,-2,1f))
+            addView(action("Privacy") { privacy() })
+        },-1,-2)
         modeButton = action("Phone commands  ▾") { selectMode() }
         root.addView(modeButton,-1,-2)
         val languages = LinearLayout(this).apply {
@@ -359,15 +425,18 @@ class MainActivity : Activity() {
         }
         panel.addView(label("TRANSCRIPT",12,mint))
         transcript = label("",21,"#FFFFFF").apply {
-            minHeight = dp(84)
+            minHeight = dp(36)
             setHintTextColor(Color.parseColor(muted))
         }
         panel.addView(transcript,-1,-2)
         reply = label("",18,mint).apply { visibility = View.GONE }
         panel.addView(reply,-1,-2)
         clear = action("Clear conversation") { actions.reset(); clearChat(); status.text = "Tap the mic to speak" }
-        panel.addView(clear)
-        root.addView(panel,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
+        panel.addView(LinearLayout(this).apply {
+            addView(action("Type / edit") { typeCommand() },LinearLayout.LayoutParams(0,-2,1f))
+            addView(clear,LinearLayout.LayoutParams(0,-2,1f))
+        },-1,-2)
+        root.addView(panel,root.indexOfChild(wakeButton)+1,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
         root.addView(action("Voice commands  •  Examples") {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Tap the mic, then say")
@@ -487,13 +556,21 @@ class MainActivity : Activity() {
 
     private fun listen() {
         if (engine != null) return
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+        val offline = prefs.getBoolean("offlineSpeech",false)
+        if (offline && (android.os.Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this))) {
+            hands.reset()
+            status.text = "On-device recognition unavailable. Type or change Privacy settings."
+            return
+        }
+        if (!offline && !SpeechRecognizer.isRecognitionAvailable(this)) {
             hands.reset()
             status.text = "Enable a speech recognition service on this phone."
             return
         }
         try {
-            val session = SpeechRecognizer.createSpeechRecognizer(this)
+            val session = if (offline && android.os.Build.VERSION.SDK_INT >= 31)
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            else SpeechRecognizer.createSpeechRecognizer(this)
             engine = session
             modeButton.isEnabled = false
             commands.isEnabled = false
@@ -551,6 +628,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (prefs.getBoolean("expire",false) && SessionPolicy.expired(leftAt,android.os.SystemClock.elapsedRealtime())) endSession()
+        leftAt = -1
         hands.attach()
     }
 
@@ -579,6 +658,9 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        leftAt = android.os.SystemClock.elapsedRealtime()
+        editor?.dismiss()
+        editor = null
         mail.stop()
         agenda.stop()
         messages.stop()

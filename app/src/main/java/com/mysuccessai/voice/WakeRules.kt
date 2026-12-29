@@ -7,12 +7,13 @@ enum class WakeAction { WAKE, TIME, BATTERY, STOP }
 object WakeRules {
     const val GRAMMAR = """["hey success","hey success what time is it","hey success battery level","hey success stop listening","[unk]"]"""
     fun detect(result: String): WakeAction? {
-        val json = JSONObject(result)
+        val json = runCatching { JSONObject(result) }.getOrNull() ?: return null
         val words = json.optJSONArray("result") ?: return null
         val text = json.optString("text").trim()
         if (words.length() != text.split(" ").size) return null
         for (i in 0 until words.length()) {
-            if (words.getJSONObject(i).optDouble("conf",0.0) < 0.76) return null
+            val score = words.optJSONObject(i)?.optDouble("conf",0.0) ?: return null
+            if (score !in 0.76..1.0) return null
         }
         return when(text) {
             "hey success" -> WakeAction.WAKE
@@ -30,14 +31,16 @@ object WakeRules {
 }
 
 // 100 ms frames. Keep a short lead-in and feed trailing quiet frames for Vosk endpointing.
-class SilenceGate {
+class SilenceGate(profile: Int = 0) {
+    private val threshold = SessionPolicy.energy(profile)
     private var quiet = 0
     private var previous: ShortArray? = null
     private var passing = false
     fun feed(frame: ShortArray, count: Int, consume: (ShortArray,Int) -> Unit) {
+        if (count !in 1..frame.size) return
         var energy = 0L
         for (i in 0 until count) energy += frame[i].toLong()*frame[i]
-        val voiced = energy >= count*85L*85L
+        val voiced = energy >= count*threshold*threshold
         if (voiced) {
             if (!passing) previous?.let { consume(it,it.size) }
             passing = true

@@ -17,6 +17,8 @@ class HandsFree(private val host: MainActivity, private val button: Button,
     private var headset = false
     private var follow = false
     private var duration = 15
+    private var profile = 0
+    private var batteryGuard = true
     private var remaining = 0
     private var automatic = false
     private var waiting = false
@@ -36,7 +38,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         reset()
     }
     fun render() {
-        button.text = service?.let { "Stop  •  "+it.state } ?: "Hands-free  •  Hey Success"
+        button.text = service?.let { "Stop  •  ${it.minutesLeft} min left\n${it.state}" } ?: "Hands-free  •  Hey Success"
     }
     fun options() {
         if (service!=null) { stop(); return }
@@ -50,18 +52,27 @@ class HandsFree(private val host: MainActivity, private val button: Button,
             adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,
                 listOf("15 minutes","30 minutes","1 hour"))
         }
+        val sensitivity = Spinner(host).apply {
+            adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,
+                listOf("Balanced • standard mic","Sensitive • quiet voice","Lower sensitivity • noisy room"))
+        }
+        val guard = CheckBox(host).apply { text = "Stop at 15% battery unless charging"; isChecked = true }
         val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
         val chat = CheckBox(host).apply { text = "AI chat • up to 3 automatic follow-ups" }
         box.addView(TextView(host).apply {
             text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger this.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
         })
         box.addView(times)
+        box.addView(sensitivity)
+        box.addView(guard)
         box.addView(bt)
         box.addView(chat)
         AlertDialog.Builder(host).setTitle("Hands-free session")
             .setView(ScrollView(host).apply { addView(box) })
             .setNegativeButton("Cancel",null).setPositiveButton("Start") { _,_ ->
                 duration = listOf(15,30,60)[times.selectedItemPosition]
+                profile = sensitivity.selectedItemPosition
+                batteryGuard = guard.isChecked
                 headset = bt.isChecked
                 follow = chat.isChecked
                 val permissions = mutableListOf(RECORD_AUDIO)
@@ -82,10 +93,11 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         status.text = "Starting offline listener…"
         runCatching {
             host.startForegroundService(Intent(host,WakeService::class.java).putExtra("minutes",duration)
+                .putExtra("guard",batteryGuard).putExtra("profile",profile)
                 .putExtra("headset",headset).putExtra("follow",follow))
         }.onFailure { status.text = "Start hands-free while the app is visible." }
     }
-    private fun stop() {
+    fun stop() {
         host.stopService(Intent(host,WakeService::class.java))
         stopped(null)
     }

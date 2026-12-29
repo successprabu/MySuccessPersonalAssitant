@@ -94,14 +94,5 @@ class ChatRequest {
 class ChatFailure(message: String): Exception(message)
 
 object NaturalLanguage {
-    fun normalize(text: String): String = text.lowercase(Locale.ROOT).trim()
-        .replace(Regex("[?!.,]+$"),"")
-        .replaceFirst(Regex("^(?:hey success,? )?(?:(?:could|would|can) you |i'd like you to |i want to )?(?:please )?"),"")
-        .removeSuffix(" please").removeSuffix(" for me")
-        .replaceFirst(Regex("^take me to "), "open ")
-        .replaceFirst(Regex("^turn (up|down) (?:the )?(?:media )?volume$"), "volume $1")
-        .replaceFirst(Regex("^wake me up (?:at|by) "), "set alarm for ")
-        .replaceFirst(Regex("^give (.+) a call$"), "call $1")
-        .replaceFirst(Regex("^(.+) திறந்து (?:விடு|காட்டு)$"), "$1 திற")
-        .replaceFirst(Regex("^(.+) (?:open|ஓபன்) (?:pannunga|பண்ணுங்கள்)$"), "$1 open")
+    fun normalize(text: String) = SessionPolicy.normalize(text)
 }

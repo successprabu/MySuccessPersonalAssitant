@@ -1,8 +1,22 @@
-# MySuccess PA · Phase 8
+# MySuccess PA · Phase 9
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.8
+Android 8+ • Kotlin • Android SDK 35 • version 0.9
 
-Install **MySuccess PA** over the signed Phase 7 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed Phase 8 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Phase 9 preview
+
+- **Type / edit** opens the last transcript. Replace or correct it and tap Run in Phone mode or Ask in AI mode. Running again can repeat an action. Turn off Run voice commands for transcription only.
+- **Privacy → End session** stops hands-free, clears the main conversation and in-memory AI key and returns to Phone commands. Saved memory, reminders, app permissions and notification history are separate. Optional expiry runs when the activity returns after at least five minutes stopped. It does not stop background listening at minute five.
+- **Require on-device speech recognition** is opt-in for the main mic on Android 12+ with a compatible recognizer and language pack. If unavailable, type instead. This setting does not change AI destinations or your keyboard.
+- Hands-free starts with Balanced sensitivity. Try Sensitive for a soft voice or Lower sensitivity for persistent noise. The default battery guard checks at startup and every minute and stops at 15% or below unless charging. Remaining time appears on the button and notification.
+- New phrases include “What's the time?”, “Open the YouTube app” and “இப்ப மணி என்ன”. The listener checks microphone routing every two seconds and call mode every 400 ms during capture.
+
+### Preview verification
+
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-Phase9.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+
+Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 
 ## Hands-free sessions
 
@@ -227,7 +241,7 @@ Run the call checks with the following commands.
 
 For conversation tests use Kotlin 2.1 with the JVM org.json:json:20240303 jar on the classpath. Stop any local Ollama server on the test machine before running the mock HTTP checks. Example for Linux or macOS with the jar in the current directory:
 
-    kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation}.kt tests/ChatChecks.kt -cp json-20240303.jar -include-runtime -d chat-tests.jar
+    kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy}.kt tests/ChatChecks.kt -cp json-20240303.jar -include-runtime -d chat-tests.jar
     java -cp chat-tests.jar:json-20240303.jar com.mysuccessai.voice.ChatChecksKt
 
 Run the messaging tests with the same JSON jar.
@@ -253,5 +267,5 @@ For Phase 7, run the memory tests with the same JSON jar:
 
 For Phase 8, run the wake tests with the same JSON jar:
 
-    kotlinc app/src/main/java/com/mysuccessai/voice/{WakeRules,Conversation}.kt tests/WakeChecks.kt -cp json-20240303.jar -include-runtime -d wake.jar
+    kotlinc app/src/main/java/com/mysuccessai/voice/{WakeRules,Conversation,SessionPolicy}.kt tests/WakeChecks.kt -cp json-20240303.jar -include-runtime -d wake.jar
     java -cp wake.jar:json-20240303.jar com.mysuccessai.voice.WakeChecksKt
