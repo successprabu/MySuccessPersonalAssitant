@@ -1,8 +1,29 @@
-# MySuccess Voice · Phase 3
+# MySuccess Voice · Phase 4
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.3
+Android 8+ • Kotlin • Android SDK 35 • version 0.4
 
-Install **MySuccess Voice 3** alongside v0.2. It uses a separate app ID and has its own permissions. The earlier app is unchanged.
+Install **MySuccess Voice 4** over the signed Phase 3 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Call management
+
+1. Open **Calls → Phone notification access**. Read the disclosure and choose MySuccess Voice 4 in Android settings if you want tracking. Android grants broad notification visibility. The listener filters by the default Phone package and processes incoming and missed alerts only. To stop access, use the same Settings page.
+2. Return to Calls and check for **Connected**. Use **Announce callers** to opt in to hearing names aloud, including while locked. Select English or Tamil on the main screen. Install an offline voice for that language and use normal ringer mode with Do Not Disturb off.
+3. Test with a second phone. Let one call ring out. Open **Missed calls**, choose its entry and verify the recipient in Phone or Messages. For a saved name the app can search Contacts. For a hidden or unavailable number, enter the recipient manually. The app never sends SMS or places a callback automatically.
+4. For voice controls select **Phone commands**, keep Commands enabled, unlock the phone and tap the mic. No laptop or AI account is needed for call management.
+
+| Say | Expected behavior |
+| --- | --- |
+| Call summary / இன்றைய அழைப்புகள் | Read today's incoming and missed notification counts |
+| Missed calls / தவறிய அழைப்புகள் | Review observed missed alerts |
+| Call back / திரும்ப அழை | Show options for the most recent missed alert |
+| Remind me to call back in 15 minutes | Confirm a Clock countdown for the latest missed caller, or a generic callback if none was observed |
+| Busy reply | Choose a message draft and review the recipient |
+| Add contact | Open the system contact editor |
+| Answer call / Decline call | Immediately request the matching button on the ringing Phone notification, only while the assistant is in the foreground |
+
+Phone notifications vary across Android dialers. Full-screen calls can block microphone use. If the Phone app hides the caller or buttons, use its own controls. Caller identity comes from notification text and may be incomplete. The alert counts can overlap for one missed call. Grouped, suppressed or repeated alerts can change counts. There is no historical import, call recording or answered/outgoing call log. Confirm the countdown in Clock. Clock may display the reminder label on the lock screen.
+
+The app keeps up to 200 alerts (displayed name or number, time, type) in private app storage. Only today's alerts appear. Older entries are removed on the next recorded alert or via **Calls → Clear local history**. Call data is excluded from AI requests. Switching to a chat mode sends what you dictate to that selected service.
 
 ## Spoken assistant
 
@@ -45,7 +66,7 @@ Only final results are matched against local rules. Use AM/PM for 12-hour times.
 - Microphone for speech. The device recognition service may use online processing. Offline support and mixed-language accuracy depend on the device.
 - Camera permission for the flashlight and camera commands. Contacts permission for searching by name. Both are requested on demand. You can decline them and continue using other features.
 - Android also grants audio settings and alarm permissions at installation. No call log, SMS or direct calling permission is requested.
-- The app saves only language, command-mode and speech-output preferences. Contact results and speech text are held in memory. This build has no email access or remote AI service.
+- The app saves preferences and the local alerts described above. Contact search results and speech transcripts stay in memory. Cloud chat is optional.
 
 ## Build and test
 
@@ -59,6 +80,11 @@ Run the standalone parser checks with Kotlin 2.1 and JDK 17+ from the repository
 
     kotlinc app/src/main/java/com/mysuccessai/voice/Commands.kt tests/CommandChecks.kt -include-runtime -d checks.jar
     java -jar checks.jar
+
+Run the call checks with the following commands.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/CallRules.kt tests/CallChecks.kt -include-runtime -d calls.jar
+    java -jar calls.jar
 
 For conversation tests use Kotlin 2.1 with the JVM org.json:json:20240303 jar on the classpath. Stop any local Ollama server on the test machine before running the mock HTTP checks. Example for Linux or macOS with the jar in the current directory:
 

@@ -15,6 +15,9 @@ import android.view.*
 import android.widget.*
 
 class MainActivity : Activity() {
+    private val calls by lazy {
+        Calls(this, { answer(it) }, { actions.run(Command.Person(it,true)) })
+    }
     private val actions by lazy { PhoneActions(this) { message ->
         status.text = message
         if (message.startsWith("Permission denied")) settings.visibility = View.VISIBLE
@@ -123,6 +126,7 @@ class MainActivity : Activity() {
         if (mode == Mode.PHONE) {
             if (!commands.isChecked) return
             val phrase = NaturalLanguage.normalize(text)
+            if (calls.handle(phrase)) return
             val now = java.util.Date()
             val locale = Locale.forLanguageTag(if (tamil) "ta-IN" else "en-IN")
             val local = when(phrase) {
@@ -283,6 +287,9 @@ class MainActivity : Activity() {
         toggles.addView(commands)
         toggles.addView(spoken)
         root.addView(toggles)
+        root.addView(action("Calls  •  Missed calls & reminders") {
+            if (engine == null) { stopReply(); calls.dashboard() }
+        },-1,-2)
         val panel = column().apply {
             background = shape(card)
             setPadding(dp(18),dp(12),dp(18),dp(12))
@@ -304,6 +311,10 @@ class MainActivity : Activity() {
                 .setMessage(listOf(
                     "What time is it?  ·  Battery level", "இன்று என்ன தேதி  ·  மணி என்ன",
                     "For AI chat, tap Phone commands and choose Laptop or Cloud.",
+                    "Call summary  ·  Missed calls  ·  Call back",
+                    "Remind me to call back in 15 minutes",
+                    "Busy reply  ·  Answer call  ·  Decline call",
+                    "இன்றைய அழைப்புகள்  ·  தவறிய அழைப்புகள்",
                     "Open YouTube  ·  Open WhatsApp", "Open camera  ·  Open contacts",
                     "Volume up  ·  Decrease volume", "Turn on flashlight  ·  Torch off",
                     "Set alarm for 6:30 AM", "Find Ravi  ·  Call Amma",
@@ -322,6 +333,7 @@ class MainActivity : Activity() {
     private fun choose(value: Boolean) {
         if (tamil != value) clearChat()
         tamil = value
+        calls.language(tamil)
         prefs.edit().putBoolean("tamil", value).apply()
         for (b in listOf(english, tamilButton)) {
             val selected = (b === tamilButton) == value
