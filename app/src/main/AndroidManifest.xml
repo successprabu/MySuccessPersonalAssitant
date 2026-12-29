@@ -29,7 +29,7 @@
         <package android:name="com.whatsapp"/>
         <package android:name="com.whatsapp.w4b"/>
     </queries>
-    <application android:label="MySuccess PA" android:networkSecurityConfig="@xml/network_security_config" android:icon="@drawable/voice" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
+    <application android:label="MySuccess PA" android:networkSecurityConfig="@xml/network_security_config" android:icon="@mipmap/launcher" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar">
         <service android:name="com.mysuccessai.voice.ScreenControl" android:label="MySuccess PA • Screen controls" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
             <meta-data android:name="android.accessibilityservice" android:resource="@xml/screen_controls"/>

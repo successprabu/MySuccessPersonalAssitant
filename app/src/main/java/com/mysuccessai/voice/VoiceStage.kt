@@ -17,7 +17,7 @@ class VoiceStage(ctx: Context) : FrameLayout(ctx) {
     }
     override fun onSizeChanged(w: Int,h: Int,oldW: Int,oldH: Int) {
         glow = RadialGradient(w/2f,h/2f,max(1f,h/2f),
-            intArrayOf(0xCC579FFC.toInt(),0x80497AFF.toInt(),0x002E68FC),
+            intArrayOf(0xCCAF8039.toInt(),0x80876839.toInt(),0x002E68FC),
             floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
     }
     override fun onDraw(c: Canvas) {
@@ -32,12 +32,12 @@ class VoiceStage(ctx: Context) : FrameLayout(ctx) {
         pen.shader = null
         pen.style = Paint.Style.STROKE
         pen.strokeWidth = density
-        pen.color = 0x955FE9FF.toInt()
+        pen.color = 0x95FFE5AC.toInt()
         c.drawCircle(x,y,(54+breath+level*7)*density,pen)
         pen.color = 0x657E94FF
         c.drawCircle(x,y,(62-breath+level*9)*density,pen)
         pen.strokeWidth = 3*density
-        pen.shader = SweepGradient(x,y,intArrayOf(0xFF80F1E2.toInt(),0xFF8475FF.toInt(),0xFF80F1E2.toInt()),null)
+        pen.shader = SweepGradient(x,y,intArrayOf(0xFFFFDA89.toInt(),0xFFBD893E.toInt(),0xFFFFDA89.toInt()),null)
         val r=(56+breath)*density
         c.drawArc(x-r,y-r,x+r,y+r,phase*36f,102f,false,pen)
         c.drawArc(x-r,y-r,x+r,y+r,phase*36f+180f,102f,false,pen)
@@ -45,7 +45,7 @@ class VoiceStage(ctx: Context) : FrameLayout(ctx) {
         for (side in listOf(-1,1)) for (i in 0..12) {
             val pos = x+side*(76+i*6)*density
             val half = (2+abs(sin(i*1.18f+level*4+phase))*(13-i)*(1+level*2))*density
-            pen.color = if (side < 0) 0xFF62E8DE.toInt() else 0xFFB5ACFF.toInt()
+            pen.color = if (side < 0) 0xFFFFD688.toInt() else 0xFFF2C67D.toInt()
             pen.alpha = 240-i*15
             c.drawLine(pos,y-half,pos,y+half,pen)
         }

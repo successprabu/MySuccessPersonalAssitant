@@ -523,7 +523,7 @@ class MainActivity : Activity() {
     private lateinit var tamilButton: Button
     private lateinit var settings: Button
     private lateinit var clear: Button
-    private val mint = "#80F1E2"
+    private val mint = "#F6D58C"
     private val ink = "#090E21"
     private val muted = "#AEC3D5"
     private val card = "#19223E"
@@ -549,8 +549,8 @@ class MainActivity : Activity() {
         minHeight = dp(48)
         textSize = 15f
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x405CEBFF),
-            shape(card,16).apply { setStroke(dp(1),0x304AA3FF) },null)
+            android.content.res.ColorStateList.valueOf(0x40EDC987),
+            shape(card,16).apply { setStroke(dp(1),0x40EDC987) },null)
         setTextColor(Color.parseColor(mint))
         setOnClickListener { click() }
     }
@@ -559,7 +559,7 @@ class MainActivity : Activity() {
     private var refreshHome: () -> Unit = {}
 
     private fun dashboard(shell: LinearLayout, scroll: ScrollView, root: LinearLayout,
-                          tools: View, personalTools: View, panel: View, toggles: View) {
+                          tools: View, personalTools: View, panel: View, toggles: View, wakeButton: View) {
         val home = column()
         val preferences = column()
         val inbox = column()
@@ -615,40 +615,101 @@ class MainActivity : Activity() {
             }.apply {
                 textSize=14f
                 setPadding(dp(2),dp(8),dp(2),dp(8))
-                setTextColor(Color.parseColor(listOf("#80F1E2","#FFCA9D","#CCC1FF")[i]))
+                setTextColor(Color.parseColor(listOf("#F6D58C","#FFCA9D","#CCC1FF")[i]))
                 metrics.addView(this,LinearLayout.LayoutParams(0,-2,1f).apply { if (i>0) marginStart=dp(6) })
             }
         }
-        home.addView(metrics,-1,-2)
-        home.addView(action("Workflows   ·   Run multiple steps   ↗") {
-            if(engine==null && request==null && !confirming && !localAI.busy) { stopReply(); workflows.menu() }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
-        home.addView(action("My day   ·   Plans, requests & routines   ↗") {
-            if (engine==null) { stopReply(); personal.planner() }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
-        home.addView(action("On this phone   ·   Offline AI & files   ↗") {
-            if (engine==null && request==null && !confirming) { stopReply(); localAI.menu() }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
-        home.addView(action("Executive secretary   ·   Work briefing   ↗") {
-            if (engine==null && request==null && !confirming) { stopReply(); secretary.open(Desk.HOME) }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
-        home.addView(action("Goals   ·   Delegate & track   ↗") {
-            if (engine==null && request==null && !confirming) { stopReply(); goals.dashboard() }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
-        home.addView(action("Personal life   ·   Family, bills & spending   ↗") {
-            if (engine==null && request==null && !confirming) { stopReply(); life.open() }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
-        home.addView(action("Business   ·   Customers & sales   ↗") {
-            if (engine==null && request==null && !confirming) { stopReply(); business.dashboard() }
-        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
-        refreshHome = {
+        val shortcuts = column()
+        val favorites = LinearLayout(this)
+        shortcuts.addView(favorites,-1,-2)
+        shortcuts.addView(metrics,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
+        val catalog = column()
+        fun openTool(key: String) {
+            if (engine!=null || request!=null || confirming || localAI.busy || confirmation!=null) return
+            stopReply()
+            when (key) {
+                "today" -> personal.planner()
+                "flows" -> workflows.menu()
+                "memory" -> personal.dashboard()
+                "local" -> localAI.menu()
+                "desk" -> secretary.open(Desk.HOME)
+                "goals" -> goals.dashboard()
+                "life" -> life.open()
+                "business" -> business.dashboard()
+            }
+        }
+        fun tile(row: LinearLayout, key: String) {
+            row.addView(action(HomeProfile.tools.getValue(key)) { openTool(key) }.apply {
+                setPadding(dp(6),dp(8),dp(6),dp(8))
+                minHeight=dp(62)
+            },LinearLayout.LayoutParams(0,-1,1f).apply { setMargins(dp(3),0,dp(3),0) })
+        }
+        val keys=HomeProfile.tools.keys.toList()
+        catalog.addView(label("All tools",22,"#FFFFFF"))
+        keys.chunked(2).forEach { pair ->
+            val row=LinearLayout(this)
+            pair.forEach { tile(row,it) }
+            catalog.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
+        }
+        fun pins()=HomeProfile.pins(prefs.getString("pin0",null),prefs.getString("pin1",null))
+        fun rebuildPins() {
+            favorites.removeAllViews()
+            pins().forEach { tile(favorites,it) }
+        }
+        rebuildPins()
+        fun customize() {
+            val form=column().apply { setPadding(dp(22),dp(12),dp(22),dp(12)) }
+            val name=EditText(this).apply {
+                hint="Preferred name (optional)"
+                setSingleLine()
+                filters=arrayOf(android.text.InputFilter.LengthFilter(24))
+                setText(prefs.getString("displayName",""))
+            }
+            form.addView(name,-1,-2)
+            form.addView(label("Choose two different shortcuts",15,muted))
+            val selectors=pins().mapIndexed { i,key ->
+                Spinner(this).apply {
+                    contentDescription="Shortcut ${i+1}"
+                    adapter=ArrayAdapter(this@MainActivity,android.R.layout.simple_spinner_dropdown_item,HomeProfile.tools.values.toList())
+                    setSelection(keys.indexOf(key))
+                    form.addView(this,-1,dp(54))
+                }
+            }
+            val counts=CheckBox(this).apply {
+                text="Show inbox counts on Home"
+                isChecked=prefs.getBoolean("homeCounts",false)
+            }
+            form.addView(counts,-1,-2)
+            val dialog=android.app.AlertDialog.Builder(this).setTitle("Personalize Home")
+                .setView(ScrollView(this).apply { addView(form) })
+                .setNegativeButton("Cancel",null).setPositiveButton("Save",null)
+                .setNeutralButton("Reset") { _,_ ->
+                    prefs.edit().remove("displayName").remove("pin0").remove("pin1").remove("homeCounts").apply()
+                    rebuildPins()
+                    showPage(0)
+                }.show()
+            dialog.getButton(-1).setOnClickListener {
+                val selected=selectors.map { keys[it.selectedItemPosition] }
+                if(selected.distinct().size<2) {
+                    Toast.makeText(this,"Choose two different tools",Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.edit().putString("displayName",name.text.toString().trim())
+                        .putString("pin0",selected[0]).putString("pin1",selected[1])
+                        .putBoolean("homeCounts",counts.isChecked).apply()
+                    dialog.dismiss()
+                    rebuildPins()
+                    showPage(0)
+                }
+            }
+        }
+        preferences.addView(action("Personalize Home") { customize() },0,LinearLayout.LayoutParams(-1,-2))
+        catalog.addView(action("Edit favorites") { customize() },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(20) })
+        refreshHome = refresh@{
             val now=java.time.LocalDateTime.now()
             date.text=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE  ·  d MMMM")).uppercase()
-            greeting.text=if (tamil) "வணக்கம்" else when(now.hour) {
-                in 5..11 -> "Good morning"
-                in 12..16 -> "Good afternoon"
-                else -> "Good evening"
-            }
+            greeting.text=HomeProfile.greeting(now.hour,tamil,prefs.getString("displayName",null))
+            metrics.visibility=if(prefs.getBoolean("homeCounts",false)) View.VISIBLE else View.GONE
+            if(metrics.visibility==View.GONE) return@refresh
             val counts=listOf(MessageFeed.rows(InboxView.ALL).count { !it.reviewed },
                 runCatching { CallStore(this).rows().count { it.missed } }.getOrDefault(0),MailStore.rows().count { !it.reviewed })
             cards.forEachIndexed { i,b ->
@@ -656,7 +717,9 @@ class MainActivity : Activity() {
             }
         }
         root.addView(home,1,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+        root.addView(shortcuts,root.indexOfChild(panel),LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(14) })
         root.addView(inbox,-1,-2)
+        root.addView(catalog,-1,-2)
         root.addView(preferences,-1,-2)
         inbox.addView(action("Inbox briefing") {
             if (engine==null) {
@@ -671,29 +734,41 @@ class MainActivity : Activity() {
             setPadding(dp(4),dp(6),dp(4),dp(6))
         }
         shell.addView(nav,-1,-2)
-        val tabs = listOf("Home","Voice","Inbox","Memory","Setup").mapIndexed { index,title ->
+        val icons=listOf(R.drawable.nav_home,R.drawable.nav_voice,R.drawable.nav_inbox,
+            R.drawable.nav_tools,R.drawable.nav_setup)
+        val tabs = listOf("Home","Voice","Inbox","Tools","Setup").mapIndexed { index,title ->
             action(title) {
                 if (engine!=null || confirmation!=null) return@action
-                if (index==3) personal.dashboard() else showPage(index)
+                showPage(index)
             }.apply {
                 textSize=12f
-                setPadding(0,0,0,0)
+                setCompoundDrawablesWithIntrinsicBounds(0,icons[index],0,0)
+                compoundDrawablePadding=dp(4)
+                setPadding(0,dp(8),0,dp(8))
                 nav.addView(this,LinearLayout.LayoutParams(0,-2,1f))
             }
         }
         val voiceViews = (2 until root.indexOfChild(inbox)).map(root::getChildAt)
         showPage = { page ->
             refreshHome()
+            catalog.visibility=if(page==3) View.VISIBLE else View.GONE
             home.visibility=if (page==0) View.VISIBLE else View.GONE
             inbox.visibility=if (page==2) View.VISIBLE else View.GONE
             preferences.visibility=if (page==4) View.VISIBLE else View.GONE
             voiceViews.filter { it!==settings }.forEach { v ->
-                v.visibility=if (page<=1 || (page==4 && v===status)) View.VISIBLE else View.GONE
+                val visible=when(v) {
+                    shortcuts -> page==0
+                    stage, status, modeButton, wakeButton -> page<=1 || (page==4 && v===status)
+                    else -> page==1
+                }
+                v.visibility=if(visible) View.VISIBLE else View.GONE
             }
             tabs.forEachIndexed { i,b ->
                 b.isSelected=i==page
-                b.background=shape(if (i==page) "#23465D" else "#10182E",14)
-                b.setTextColor(Color.parseColor(if (i==page) mint else muted))
+                b.background=shape(if (i==page) "#403323" else "#10182E",14)
+                val tint=Color.parseColor(if (i==page) mint else muted)
+                b.setTextColor(tint)
+                b.compoundDrawableTintList=android.content.res.ColorStateList.valueOf(tint)
             }
             scroll.scrollTo(0,0)
         }
@@ -709,7 +784,7 @@ class MainActivity : Activity() {
         tamil = prefs.getBoolean("tamil", false)
         val scroll = ScrollView(this)
         scroll.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#172857"),Color.parseColor(ink),Color.parseColor("#201538")))
+            intArrayOf(Color.parseColor("#16284A"),Color.parseColor(ink),Color.parseColor("#101B32")))
         val shell = column()
         shell.setBackgroundColor(Color.parseColor(ink))
         shell.setOnApplyWindowInsetsListener { v, i ->
@@ -717,14 +792,16 @@ class MainActivity : Activity() {
             i
         }
         val root = column()
-        root.setPadding(dp(22), dp(24), dp(22), dp(24))
+        root.setPadding(dp(18), dp(12), dp(18), dp(16))
         scroll.addView(root)
         shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
         setContentView(shell)
 
         root.addView(LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(label("MySuccess PA", 25, "#FFFFFF").apply {
+            addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.brand) },
+                LinearLayout.LayoutParams(dp(50),dp(42)).apply { marginEnd=dp(10) })
+            addView(label("MySuccess PA", 19, "#FFFFFF").apply {
                 gravity = Gravity.START
                 setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
             },LinearLayout.LayoutParams(0,-2,1f))
@@ -907,7 +984,7 @@ class MainActivity : Activity() {
         root.addView(label("Direct calls require one exact contact and one number.",14,muted))
         root.addView(label("Your speech service may process audio online. This app saves no recordings or transcripts.",13,muted))
         choose(tamil)
-        dashboard(shell,scroll,root,tools,personalTools,panel,toggles)
+        dashboard(shell,scroll,root,tools,personalTools,panel,toggles,wakeButton)
     }
 
     private fun choose(value: Boolean) {
@@ -1021,7 +1098,7 @@ class MainActivity : Activity() {
         finishingSpeech = false
         stage.volume(0f)
         mic.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.WHITE,Color.parseColor(mint),Color.parseColor("#7FB1FF"))).apply {
+            intArrayOf(Color.WHITE,Color.parseColor(mint),Color.parseColor("#CB9645"))).apply {
             shape = GradientDrawable.OVAL
         }
         mic.contentDescription = "Start listening"

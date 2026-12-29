@@ -1,8 +1,16 @@
-# MySuccess PA · Phase 24
+# MySuccess PA · Phase 25
 
-Android 8+ • Kotlin • SDK 35 • version 3.1 preview
+Android 8+ • Kotlin • SDK 35 • version 3.2 preview
 
-Install over the signed 3.0 preview. No new Android permissions. Select Phone commands and enable commands. Say “Hey Success”, wait for Listening, then speak a sequence. Type / edit works too.
+Install over the signed 3.1 preview. No new Android permissions.
+
+## Personalize Home
+
+Open **Setup → Personalize Home** or **Tools → Edit favorites**. Add an optional name, choose two different tools and optionally show inbox counts. Save and reopen the app to check persistence. Reset restores My day and Workflows, hides counts and clears the greeting name. Your tasks and workflows stay intact. These preferences stay in app-private storage.
+
+On the phone, check the gold and silver MS launcher icon, try a large font, switch to Tamil under Voice, and test both pinned buttons. Confirm that the full catalog stays available under Tools after changing favorites. Tap the microphone on Home to open Voice for the conversation.
+
+Select Phone commands and enable commands. Say “Hey Success”, wait for Listening, then speak a sequence. Type / edit works too.
 
 ## Workflows
 
@@ -15,7 +23,7 @@ Install over the signed 3.0 preview. No new Android permissions. Select Phone co
 | Hey Success list controls | Announce up to eight unique supported navigation buttons in an allowed app |
 | Hey Success cancel | Stop remaining steps during hands-free operation |
 
-**Save and review.** Open Home → Workflows. Try Quiet time or Find music, or create your own. Enter 2–8 steps separated by new lines, “then”, “and then”, “பிறகு” or “அடுத்து”. Review before every run. Say “Run workflow Quiet time” after saving it. Short requests support spoken confirmation if Speak, microphone permission and an offline voice are available. Otherwise use the review dialog. Choose a saved item to edit or delete it. Saved scripts are encrypted separately. Do not include private search text. Speech recognition can use a network provider unless Privacy requires on-device speech.
+**Save and review.** Open Tools → Workflows. Try Quiet time or Find music, or create your own. Enter 2–8 steps separated by new lines, “then”, “and then”, “பிறகு” or “அடுத்து”. Review before every run. Say “Run workflow Quiet time” after saving it. Short requests support spoken confirmation if Speak, microphone permission and an offline voice are available. Otherwise use the review dialog. Choose a saved item to edit or delete it. Saved scripts are encrypted separately. Do not include private search text. Speech recognition can use a network provider unless Privacy requires on-device speech.
 
 **Setup for screen steps.** Start Hands-free. Under Setup → Screen controls choose ordinary apps only, and enable the Screen controls accessibility service. Select each app involved in an app switch. Return home also needs Voice navigation. Use the exact installed app label. On supported screens try “Hey Success list controls”, then “Hey Success control”, wait for the tone and say “tap Search”. Phone conversation permits “list controls”, “control” and “tap search” without the wake phrase during the 15-second shortcut window. Nearby voices can affect the phone.
 
@@ -127,7 +135,7 @@ Run the following from the repository root with Kotlin 2.1 and the JSON jar.
 
 **Speech.** Select Phone commands, enable commands and disable laptop interpretation. In Privacy turn on Require on-device speech, Tanglish and longer pauses. Select English or Tamil as the primary language. Android 12+ needs an on-device provider. Android 14+ providers may switch between en-IN and ta-IN with both packs. Timing, switching and hints depend on the provider. Offline AI describes inference. The microphone can still use network recognition unless on-device speech is required.
 
-Stop Hands-free. Open Home → On this phone → Offline voice check & packs. Grant microphone access first. Request each language pack individually on Android 13+ if needed. A request does not prove installation. Test in airplane mode. Try “Call Mercy Prabu”, “Wi-Fi settings open pannu” and “வாட்ஸ்அப் ஓபன் பண்ணு”. The test listener only compares words, including duplicates, and never dispatches actions. Outside the test, leave direct calls off during trials. Turn on Phone conversation under Hands-free and optionally select 16 follow-ups in Privacy. Wait for Listening between turns. Stop with “End conversation”.
+Stop Hands-free. Open Tools → On this phone → Offline voice check & packs. Grant microphone access first. Request each language pack individually on Android 13+ if needed. A request does not prove installation. Test in airplane mode. Try “Call Mercy Prabu”, “Wi-Fi settings open pannu” and “வாட்ஸ்அப் ஓபன் பண்ணு”. The test listener only compares words, including duplicates, and never dispatches actions. Outside the test, leave direct calls off during trials. Turn on Phone conversation under Hands-free and optionally select 16 follow-ups in Privacy. Wait for Listening between turns. Stop with “End conversation”.
 
 **Local knowledge.** Under On this phone import UTF-8 text or Markdown up to 256 KiB per document, 10 files and 500,000 content characters total. Imports are encrypted separate copies. Delete them through Manage private files. Edit notes via Edit personal memory. Clearing personal memory does not delete imported copies. Avoid sensitive information. Local retrieval matches terms, so use keywords in the source language.
 
@@ -148,7 +156,7 @@ Stop Hands-free. Open Home → On this phone → Offline voice check & packs. Gr
 
 ## My day
 
-Tap **Home → My day** or use Phone commands. Planning runs locally. Speak uses the existing offline voice for private briefings. Review screens require an unlocked device.
+Tap **Tools → My day** or use Phone commands. Planning runs locally. Speak uses the existing offline voice for private briefings. Review screens require an unlocked device.
 
 | Say | What to check |
 | --- | --- |
@@ -216,7 +224,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -256,7 +264,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -292,7 +300,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -313,11 +321,11 @@ The app requests up to eight recognition hypotheses. Only a primary call command
 
 ### Interface and checks
 
-Home shows the date, greeting, captured new message and mail counts and today's missed call alerts. A dash indicates disconnected notification access. Voice focuses on the microphone and conversation. Inbox groups communication tools. Memory opens personal information and tasks. Setup holds switches and examples. The animated orb uses Android speech-level events when available.
+Home shows the date and greeting. Optional counts cover captured new message and mail counts and today's missed call alerts. A dash indicates disconnected notification access. Voice focuses on the microphone and conversation. Inbox groups communication tools. Tools → Memory opens personal information and tasks. Setup holds switches and examples. The animated orb uses Android speech-level events when available.
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -359,7 +367,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.2.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -373,7 +381,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.1.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.2.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 
@@ -416,7 +424,7 @@ Try a short session in a quiet room. Test both languages after the wake phrase, 
 
 ## Personal memory, reminders and briefings
 
-Use **Memory** on the home screen. No facts are preloaded. You control which records are saved. In Phone commands mode, enable Commands and tap the mic for each turn. You can also type entries and questions under Memory. Tap Save after reviewing the recognized text, category and time.
+Use **Tools → Memory**. No facts are preloaded. You control which records are saved. In Phone commands mode, enable Commands and tap the mic for each turn. You can also type entries and questions under Memory. Tap Save after reviewing the recognized text, category and time.
 
 | Try saying | Result |
 | --- | --- |
@@ -460,7 +468,7 @@ Personal records are stored in an AES-GCM encrypted file value using a device ke
 
 ## Gmail and Calendar
 
-Start with **Mail & Calendar** on the home screen. Gmail alerts and the on-device calendar work independently of Ollama.
+Start with **Inbox → Mail & Calendar**. Gmail alerts and the on-device calendar work independently of Ollama.
 
 1. Select **Gmail previews → Enable**. If prompted, grant MySuccess PA notification access. Android grants broad notification visibility. Calls, Messages and Mail share that listener, but the mail switch starts off. Enable notifications in Gmail and send a fresh test message. Check **Inbox** for its preview.
 2. Open **Important mail** or **Interview invitations**. Labels come from English and Tamil keyword matches, so review the original in Gmail. Email briefing counts previews and shows important entries first. A notification and an optional USB import may represent the same message.
