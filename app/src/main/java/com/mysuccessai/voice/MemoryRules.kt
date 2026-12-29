@@ -20,7 +20,7 @@ enum class Repeat(val label:String) {
 data class Memory(val text: String, val kind: Kind = Kind.NOTE, val due: LocalDateTime? = null,
                   val done: Boolean = false, val id: String = UUID.randomUUID().toString(),
                   val notified: LocalDateTime? = null, val completed: LocalDateTime? = null,
-                  val repeat:Repeat = Repeat.ONCE, val followUp:Boolean=false) {
+                  val repeat:Repeat = Repeat.ONCE, val followUp:Boolean=false,val owner:String="") {
     fun toggle(now:LocalDateTime):Memory {
         if (done) return copy(done=false,completed=null)
         if (due==null || repeat==Repeat.ONCE) return copy(done=true,completed=now)
@@ -48,7 +48,7 @@ data class Memory(val text: String, val kind: Kind = Kind.NOTE, val due: LocalDa
     }
     fun description(now: LocalDateTime): String {
         val date = next(now)?.format(DateTimeFormatter.ofPattern("dd MMM yyyy, h:mm a",Locale.ENGLISH))
-        return listOfNotNull(kind.label,text,date,repeat.label.takeIf { repeat!=Repeat.ONCE },if (done) "Done" else null).joinToString(" • ")
+        return listOfNotNull(kind.label,owner.takeIf { it.isNotBlank() },text,date,repeat.label.takeIf { repeat!=Repeat.ONCE },if (done) "Done" else null).joinToString(" • ")
     }
 }
 
@@ -56,7 +56,7 @@ object MemoryRules {
     fun encode(records: List<Memory>): String {
         val a = JSONArray()
         records.forEach { a.put(JSONObject().put("id",it.id).put("text",it.text).put("kind",it.kind.name)
-            .put("due",it.due?.toString().orEmpty()).put("done",it.done).put("sent",it.notified?.toString().orEmpty()).put("completed",it.completed?.toString().orEmpty()).put("repeat",it.repeat.name).put("followUp",it.followUp)) }
+            .put("due",it.due?.toString().orEmpty()).put("done",it.done).put("sent",it.notified?.toString().orEmpty()).put("completed",it.completed?.toString().orEmpty()).put("repeat",it.repeat.name).put("followUp",it.followUp).put("owner",it.owner)) }
         return a.toString()
     }
     fun decode(raw: String): List<Memory> {
@@ -65,7 +65,7 @@ object MemoryRules {
             val o = a.getJSONObject(it)
             fun time(field: String) = o.optString(field).takeIf { s -> s.isNotEmpty() }?.let(LocalDateTime::parse)
             Memory(o.getString("text"),Kind.valueOf(o.getString("kind")),time("due"),
-                o.getBoolean("done"),o.getString("id"),time("sent"),time("completed"),Repeat.valueOf(o.optString("repeat","ONCE")),o.optBoolean("followUp",false))
+                o.getBoolean("done"),o.getString("id"),time("sent"),time("completed"),Repeat.valueOf(o.optString("repeat","ONCE")),o.optBoolean("followUp",false),o.optString("owner",""))
         }
     }
 

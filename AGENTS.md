@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.9 preview covers phases 1–22. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.0 preview covers phases 1–23. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -20,6 +20,7 @@ Kotlin files under `app/src/main/java/com/mysuccessai/voice/` (extensions omitte
 | WhatsApp/SMS previews, email and calendar | MessageFeed, MessageRules, Messages, Mail, MailImport, OfficeRules, Agenda |
 | Tasks, reminders, briefings and encrypted memory | Personal, MemoryRules, MemoryStore |
 | Offline speech, private retrieval, local model | SpeechProfile, VoiceLab, PrivateRules, OnPhone, MemoryStore |
+| Family, schedules, household bills and expenses | Life, LifeRules, Personal, MemoryRules, MemoryStore (alarm 83) |
 | Customers, sales, payments, daily reports | Business, BusinessRules, MemoryStore (alarms 81–82), Secretary.businessDraft |
 | Goals and thread checks | Goals, GoalRules, MemoryStore (alarm 80), MailImport, tools/gmail_usb.py |
 | Executive secretary | Secretary, SecretaryRules, Agenda, Personal, OnPhone |
@@ -60,9 +61,13 @@ Goals store encrypted plans, deadlines and progress separately. Use Goals.handle
 
 Business records use a separate encrypted Book. Store INR amounts in integer paise. Only accepted sales have receivables. Preserve voided entries, prevent overpayment and keep follow-up alerts independent of payment settlement. Require confirmation for every payment entry. Never move funds or send automatically. Quotation terms are customer-facing. Run BusinessChecks and see README → Business assistant.
 
+## Phase 23
+
+Family ownership is an optional local Memory task label. Preserve legacy decoding and completion-based repeats. Household finances use a separate encrypted Household record and INR paise. Bill payment records an expense and advances one monthly cycle using the original day. Never transfer funds. Undo linked payments newest first. Run LifeChecks and see README → Personal life.
+
 ## Proposed roadmap
 
-Phases 23–25 cover personal routines, cross-app automation and personalization.
+Phases 24–25 cover cross-app automation and personalization.
 
 ## Product path
 

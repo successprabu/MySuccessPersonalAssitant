@@ -1,8 +1,35 @@
-# MySuccess PA · Phase 22
+# MySuccess PA · Phase 23
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.9 preview
+Android 8+ • Kotlin • Android SDK 35 • version 3.0 preview
 
-Install over the signed 2.8 preview. No new Android permissions. Open **Home → Business** or use Phone commands.
+Install over the signed 2.9 preview. No new Android permissions. Open **Home → Personal life** or use Phone commands.
+
+## Personal life
+
+| Try saying | What to review |
+| --- | --- |
+| Add family task for Alex to collect books tomorrow at 5 PM | Local owner, task and due time |
+| Family tasks | Open or completed responsibilities by family member |
+| Add daily routine walk at 7 AM | Choose the first occurrence and repeat schedule |
+| Add personal appointment dentist tomorrow at 4 PM | Save a dated personal task |
+| My schedule | Today’s scheduled commitments, annual dates, household bills and visible calendar events |
+| Tomorrow schedule | Tomorrow's saved schedule |
+| I spent 450 on groceries | Review category, date and INR amount before recording |
+| Monthly expenses | Read monthly totals and compare against the budget |
+| Set monthly budget | Set or remove a common monthly spending target |
+| Add monthly bill electricity 1500 | Confirm the amount and select the first due date |
+| Pending bills | Review bills, edit a reminder or record a payment |
+
+**Personal planning.** Family names are labels on this phone. No message or invitation is sent. Tasks use the existing encrypted personal memory and appear under My day. Mark recurring tasks complete to schedule the next occurrence. The schedule shows the next saved occurrence, not a forecast of every future repetition. Calendar access is optional. To add an event to a calendar use Create event.
+
+**Household spending.** Expenses, budget and bills use separate encrypted storage from business records and personal tasks. Amounts use integer paise. Expenses count on their recorded date. The budget target applies across months. In Monthly spending → Details, select an entry to edit or remove it. Manage household data clears household finances only. Clearing personal memory separately removes family tasks and routines.
+
+**Bills.** Select the due date and time before saving. Private notifications are scheduled one day before and when due, subject to Android delays. If saved within one day of the deadline, only the due alert is scheduled. Mark paid records an expense today without transferring money. Monthly bills advance one cycle on payment, using the original day where possible. Unpaid bills remain open. To undo a payment select its expense in Monthly spending → Details, starting with the newest payment on that bill. Deleting a bill leaves its past expenses in place.
+
+**Device checks.** Verify a 2.9 upgrade, date pickers, a reminder due in a few minutes, reboot, denied notifications and calendar access, and a monthly bill payment followed by undo. Confirm the business report is unchanged.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{BusinessRules,MemoryRules,LifeRules}.kt tests/LifeChecks.kt -cp json-20240303.jar -include-runtime -d life.jar
+    java -cp life.jar:json-20240303.jar com.mysuccessai.voice.LifeChecksKt
 
 ## Business assistant
 
@@ -170,7 +197,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.9.apk
+    python3 tools/verify_release.py MySuccess-PA-3.0.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -210,7 +237,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.9.apk
+    python3 tools/verify_release.py MySuccess-PA-3.0.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -246,7 +273,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.9.apk
+    python3 tools/verify_release.py MySuccess-PA-3.0.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -271,7 +298,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.9.apk
+    python3 tools/verify_release.py MySuccess-PA-3.0.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -313,7 +340,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.9.apk
+    python3 tools/verify_release.py MySuccess-PA-3.0.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -327,7 +354,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.9.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.0.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

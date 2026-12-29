@@ -92,7 +92,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         val list = rows() ?: return
         browse(list.filter { row -> row.next(now)?.let { it <= now } == true })
     }
-    private fun browse(list: List<Memory>, annual: Boolean = false) {
+    fun browse(list: List<Memory>, annual: Boolean = false) {
         val now = LocalDateTime.now()
         val d = dialog(if (annual) "Birthdays & anniversaries" else "Select to edit or delete")
         if (list.isEmpty()) d.setMessage("No matching entries.")
@@ -126,6 +126,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,Kind.values().map { it.label })
             setSelection(record.kind.ordinal)
         }
+        val owner=field("Optional family member · local label only").apply { setText(record.owner) }
         val frequency=Spinner(host).apply {
             adapter=ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,Repeat.values().map { "Commitment · "+it.label })
             setSelection(record.repeat.ordinal)
@@ -133,6 +134,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         kind.onItemSelectedListener=object:AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent:AdapterView<*>?) {}
             override fun onItemSelected(parent:AdapterView<*>?,view:View?,position:Int,id:Long) {
+                owner.visibility=if(position==Kind.TASK.ordinal) View.VISIBLE else View.GONE
                 frequency.visibility=if (position==Kind.TASK.ordinal) View.VISIBLE else View.GONE
             }
         }
@@ -156,7 +158,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             text=if (record.kind==Kind.ALIAS) "Enter nickname means contact name, for example Mum means Anita Kumar. Use the full name saved in Contacts. Calls using this shortcut require confirmation." else "Birthdays and anniversaries repeat yearly. Mark a repeating task complete to schedule its next alert. Other notes have no date. Avoid passwords, payment details and verification codes."
             setPadding(20,14,20,14)
         }
-        for (v in listOf(kind,content,frequency,dateButton,remove,hints)) box.addView(v,-1,-2)
+        for (v in listOf(kind,content,owner,frequency,dateButton,remove,hints)) box.addView(v,-1,-2)
         val builder = dialog(if (exists) "Edit memory" else "Save on this phone?").setView(ScrollView(host).apply { addView(box) })
             .setPositiveButton("Save",null)
         if (exists) builder.setNeutralButton("Delete") { _,_ ->
@@ -189,11 +191,12 @@ class Personal(private val host: Activity, private val agenda: Agenda,
                 }
             }
             val updated = record.copy(text=value,kind=category,due=date,repeat=cadence,
+                owner=if(category==Kind.TASK) owner.text.toString().trim().take(80) else "",
                 followUp=record.followUp && category==Kind.TASK,
                 done=record.done && category==Kind.TASK && date==record.due,
                 completed=record.completed.takeIf { category==Kind.TASK && date==record.due },
                 notified=record.notified.takeIf { date==record.due && category==record.kind })
-            if (all.any { it.id!=record.id && it.kind==category && it.text.equals(value,true) && it.due==date }) {
+            if (all.any { it.id!=record.id && it.kind==category && it.owner.equals(updated.owner,true) && it.text.equals(value,true) && it.due==date }) {
                 toast("Already saved."); return@setOnClickListener
             }
             if (save(listOf(updated)+all.filterNot { it.id==record.id })) {
@@ -371,6 +374,10 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         }
         lines += MailStore.tracked(host).take(3).map { "Mail follow-up · "+it.second }
         if (evening) lines += pending.filter { it.due?.toLocalDate()==date }.dropWhile { it in pending.take(5) }.take(3).map { "Tomorrow · "+it.description(now) }
+        runCatching { store.household() }.getOrNull()?.let { h ->
+            val count=h.bills.count { !it.paid && it.due.toLocalDate()<=date }
+            if (count>0) lines += if (ta) "நிலுவை பில்கள் · $count" else "Household bills due through $date · $count"
+        }
         lines += annual.take(5).map { it.description(now) }
         agenda.summary(date) { meetings ->
             if (!unlocked()) return@summary
