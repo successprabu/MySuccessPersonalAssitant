@@ -268,17 +268,30 @@ class WakeService : Service() {
         held = false
         synchronized(pauseLock) { pauseLock.notifyAll() }
     }
+    private fun openAndListen() {
+        if (screen.get()?.wakeCommand()==true) return
+        if (screen.get()!=null || VoiceNavigation.active?.navigate(false)!=true) {
+            say("Unlock and tap the My Success notification.")
+            return
+        }
+        fun awaitFocus(attempt: Int) {
+            if (!running || !held) return
+            if (screen.get()?.wakeCommand()==true) return
+            if (attempt>=14) say("Tap the My Success notification.")
+            else handler.postDelayed({ awaitFocus(attempt+1) },200)
+        }
+        handler.postDelayed({ awaitFocus(0) },250)
+    }
+
     private fun dispatch(action: WakeAction) {
         when(action) {
-            WakeAction.OPEN, WakeAction.HOME -> {
-                if (VoiceNavigation.active?.navigate(action == WakeAction.HOME) == true) resumeWake(900)
+            WakeAction.OPEN -> openAndListen()
+            WakeAction.HOME -> {
+                if (VoiceNavigation.active?.navigate(true) == true) resumeWake(900)
                 else say("Unlock and tap the My Success notification.")
             }
             WakeAction.STOP -> { stopSelf(); return }
-            WakeAction.WAKE -> {
-                if (screen.get()?.wakeCommand() == true) return
-                say("Open My Success to give a command.")
-            }
+            WakeAction.WAKE -> openAndListen()
             WakeAction.BATTERY -> {
                 val level = getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
                 say("Battery $level percent")

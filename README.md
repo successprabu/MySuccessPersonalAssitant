@@ -1,8 +1,35 @@
-# MySuccess PA · Phase 10
+# MySuccess PA · Phases 11–13
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.10
+Android 8+ • Kotlin • Android SDK 35 • version 2.0
 
-Install **MySuccess PA** over the signed Phase 9 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed Phase 10 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## MySuccess PA 2.0 preview · Phases 11–13
+
+### Set up once
+
+1. In **Setup**, turn on **Commands** and **Speak**. Install an offline Android voice for your chosen language. For calls without a final dialer tap, enable **Direct calls • Default SIM**, allow Contacts and Phone, and select the preferred outgoing SIM on the phone.
+2. For voice return from other apps, use **Setup → Voice navigation**. Enable the optional service, return to **Voice**, select Phone commands, and start Hands-free. Choose the follow-up checkbox for up to three extra turns after spoken answers. Anyone nearby may issue commands. Use direct calls in a private setting.
+3. With the display on and unlocked, say “Hey Success” or “Hey Success open assistant” in one phrase. Wait for Listening, then give the command. The assistant tries to return to the foreground and listen automatically. If Android blocks it, tap the notification. The listener must already be running. No boot startup or lock bypass is included.
+
+### Contact recognition
+
+The app requests up to five recognition hypotheses. Only a primary call command can initiate contact lookup. Exact unique calls retain the previous behavior. For uncertain matches the phone ranks contact names locally using edit distance, prefix and phonetic comparisons. Alternatives can suggest candidates but cannot independently trigger direct calling.
+
+- Try “Call Alex Taylor”, “Connect me to Alex Taylor” or “Alex Taylor ku call pannunga”.
+- For one proposed contact say “Yes”, “ஆம்” or “No”. For two or three options say “first”, “second” or “third”. A plain yes cannot choose between multiple entries. A wrong or missing answer cancels the voice selection. The three-second Cancel window remains before direct calling.
+- If speech output, mic permission or an offline voice is unavailable, use manual selection. More than three candidates require manual review of the shortlist. Use a longer name if needed. Check for background voices and cancel unexpected calls.
+- The contact list stays on the phone. Speech input still follows your configured Android recognizer. Corrections are not saved as permanent aliases.
+
+### Interface and checks
+
+Home shows the date, greeting, captured new message and mail counts and today's missed call alerts. A dash indicates disconnected notification access. Voice focuses on the microphone and conversation. Inbox groups communication tools. Memory opens personal information and tasks. Setup holds switches and examples. The animated orb uses Android speech-level events when available.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
+    java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
+    python3 tools/verify_release.py MySuccess-PA-2.0.apk
+
+Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
 ## Phase 10 • Voice actions
 
@@ -13,7 +40,7 @@ Select **Phone commands** and enable **Commands**. Start with the mic or **Type 
 1. Choose the preferred outgoing SIM in Android phone settings. If set to ask every time, expect the SIM picker.
 2. Turn on **Direct calls • Default SIM**. Review the warning and allow Contacts and Phone. Nearby speech can trigger a call. Leave this off when you need manual approval.
 3. Say “Call Alex Taylor” using the exact saved name. With one matching contact row and one standard number a three-second dialog appears. Tap Cancel to stop it. Android handles the outgoing account. Check with a consenting contact before relying on it.
-4. Partial names, multiple numbers, numeric commands and callbacks use the selection or dialer flow. Without Contacts permission you can still dial a number for review. The app does not request call logs or SIM identifiers.
+4. Partial names and multiple numbers can enter voice selection. Numeric commands and callbacks retain manual review. Without Contacts permission you can still dial a number for review. The app does not request call logs or SIM identifiers.
 
 ### Assistant commands
 
@@ -42,7 +69,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-Phase10.apk
+    python3 tools/verify_release.py MySuccess-PA-2.0.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -56,7 +83,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-Phase10.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.0.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 
@@ -82,7 +109,7 @@ For these shortcuts, an installed offline English TTS voice, normal ring mode an
 
 ### AI conversations and Bluetooth
 
-For chat, choose Laptop or Ollama Cloud first. Enable **Speak** and **AI chat • up to 3 automatic follow-ups** when starting hands-free. Say the wake phrase, wait for Listening, then ask a question. After a spoken AI answer wait for Listening before asking the next question. Say “End conversation” during a follow-up to return to wake detection. Silence, an error, leaving the screen or finishing three follow-ups also returns to wake detection. Start another exchange with the wake phrase. Manual mic turns work independently.
+For chat, choose Laptop or Ollama Cloud first. Enable **Speak** and **Phone and AI • listen for up to 3 follow-ups** when starting hands-free. Say the wake phrase, wait for Listening, then ask a question. After a spoken AI answer wait for Listening before asking the next question. Say “End conversation” during a follow-up to return to wake detection. Silence, an error, leaving the screen or finishing three follow-ups also returns to wake detection. Start another exchange with the wake phrase. Manual mic turns work independently.
 
 Pair and connect your headset before enabling **Prefer a Bluetooth headset**. Grant Nearby devices access if requested. Check the actual wake microphone shown in the app. A phone or system mic label means the Bluetooth mic was not confirmed. Android and the speech provider control routing for ordinary command recognition and playback. If needed, stop the session, reconnect and retry.
 

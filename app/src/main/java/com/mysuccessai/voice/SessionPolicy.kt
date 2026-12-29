@@ -22,6 +22,8 @@ object SessionPolicy {
     private val open = Regex("^(.+) திறந்து (?:விடு|காட்டு)$")
     private val mixed = Regex("^(.+) (?:open|ஓபன்) (?:pannunga|பண்ணுங்கள்)$")
     private val end = Regex("[?!.,।]+$")
+    private val callPrefix = Regex("^(?:make a call to|connect me to|phone|call to) (.+)$")
+    private val mixedCall = Regex("^(.+?)(?:க்கு| ku)? (?:call|கால்) (?:pannu|pannunga|பண்ணு|பண்ணுங்க)$")
     private val startApp = Regex("^(?:take me to|go to|bring up) ")
     private val alarm = Regex("^wake me up (?:at|by) ")
     private val phone = Regex("^(?:open|launch) (?:the )?(you tube|youtube|whats app|whatsapp|camera|contacts) (?:app|application)$")
@@ -32,6 +34,7 @@ object SessionPolicy {
             .removeSuffix(" please").removeSuffix(" for me")
             .replaceFirst(startApp,"open ").replaceFirst(volume,"volume $1")
             .replaceFirst(alarm,"set alarm for ").replaceFirst(call,"call $1")
+            .replaceFirst(callPrefix,"call $1").replaceFirst(mixedCall,"call $1")
             .replaceFirst(open,"$1 திற").replaceFirst(mixed,"$1 open")
             .replaceFirst(phone,"open $1").replaceFirst(tamil,"$1 திற")
         return when (value) {

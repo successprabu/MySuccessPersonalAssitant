@@ -16,12 +16,16 @@ import android.widget.*
 
 class MainActivity : Activity() {
     private lateinit var hands: HandsFree
-    fun wakeCommand() = hands.wake()
+    fun wakeCommand() = confirmation==null && hands.wake()
     fun wakeStatus() {
         hands.render()
         if (status.text == "Starting offline listener…") status.text = "Wait for Say Hey Success"
     }
-    fun wakeStopped(reason: String?) = hands.stopped(reason)
+    fun wakeStopped(reason: String?) {
+        if (confirming && engine!=null) finishSession("Call cancelled")
+        dropPrompt()
+        hands.stopped(reason)
+    }
     private val personal by lazy {
         Personal(this,agenda,{ tamil },{ mode },{ privateAnswer(it) }) { question, facts ->
             if (mode != Mode.PHONE) runChat(question,MemoryRules.payload(model,question,facts,tamil),true)
@@ -78,6 +82,7 @@ class MainActivity : Activity() {
     }
 
     private fun clearChat() {
+        dropPrompt()
         stopReply()
         assistant.clear()
         chat.clear()
@@ -98,7 +103,7 @@ class MainActivity : Activity() {
         if (!speechReady || speaker.setLanguage(lang) < 0 ||
             speaker.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,"reply") < 0)
             status.text = "Text only • Check the phone’s speech voice for this language."
-        else readQueued = true
+        else { readQueued = true; hands.spokenReply() }
     }
 
     private var leftAt = -1L
@@ -225,7 +230,77 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun respond(text: String) {
+    private var promptId = 0
+    private var confirming = false
+    private var confirmation: ((String) -> Unit)? = null
+    private fun dropPrompt() {
+        promptId++
+        confirmation = null
+        confirming = false
+    }
+
+    fun repeatContact() {
+        answer(if (tamil) "பெயர் புரியவில்லை. முழுப் பெயரை மீண்டும் சொல்லுங்கள்." else "No clear match. Please repeat the full name with the call command.")
+    }
+
+    fun askContact(rows: List<Pair<String,String>>, select: (Int) -> Unit): Boolean {
+        if (!hasWindowFocus() || !spoken.isChecked || !commands.isChecked || mode!=Mode.PHONE ||
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) return false
+        val speaker = tts ?: return false
+        val voice = speaker.voices?.firstOrNull { it.locale.language == (if (tamil) "ta" else "en") &&
+            !it.isNetworkConnectionRequired } ?: return false
+        if (speaker.setVoice(voice)!=0) return false
+        val options = rows.mapIndexed { index, (name,n) ->
+            val ending = n.filter(Char::isDigit).takeLast(4).toList().joinToString(" ")
+            if (rows.size == 1) name else "${index+1}. $name, $ending"
+        }.joinToString(". ")
+        val prompt = if (rows.size==1) {
+            if (tamil) "$options அழைக்கவா? ஆம் அல்லது இல்லை." else "Did you mean $options? Say yes or no."
+        } else if (tamil) "$options. எண்ணைச் சொல்லுங்கள்." else "$options. Say the number, or cancel."
+        answer(prompt,false)
+        val turn = ++promptId
+        confirmation = { response ->
+            val i = ContactMatch.selection(response,rows.size)
+            if (i == null) status.text = "Call cancelled" else select(i)
+        }
+        hands.reset()
+        val id = "contact-$turn"
+        speaker.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(key: String?) {}
+            override fun onError(key: String?) {
+                if (key==id) runOnUiThread { if (promptId==turn) { dropPrompt(); hands.reset(); status.text="Speech failed. Call cancelled." } }
+            }
+            override fun onDone(key: String?) {
+                if (key!=id) return
+                mic.postDelayed({
+                    if (turn!=promptId) return@postDelayed
+                    if (!hasWindowFocus() || !commands.isChecked || getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) {
+                        dropPrompt(); hands.reset(); return@postDelayed
+                    }
+                    confirming=true
+                    hands.manual()
+                },300)
+            }
+        })
+        fun play() {
+            if (turn==promptId && speaker.speak(prompt,android.speech.tts.TextToSpeech.QUEUE_FLUSH,null,id)<0) {
+                dropPrompt()
+                hands.reset()
+            }
+        }
+        val service = WakeService.current
+        if (service!=null) service.pauseForCommand { play() } else play()
+        mic.postDelayed({
+            if (turn==promptId) {
+                dropPrompt()
+                if (engine!=null) finishSession("Call cancelled")
+                hands.reset()
+            }
+        },30000)
+        return true
+    }
+
+    private fun respond(text: String, alternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
         if (personal.handle(text)) return
         if (mode == Mode.PHONE) {
@@ -249,7 +324,7 @@ class MainActivity : Activity() {
                 }
                 else -> null
             }
-            if (local != null) answer(local) else actions.run(Commands.parse(phrase),allowDirect = true)
+            if (local != null) answer(local) else actions.run(Commands.parse(phrase),allowDirect = true, alternatives = alternatives)
             return
         }
         runChat(text,chat.payload(model,text,tamil),false)
@@ -333,6 +408,97 @@ class MainActivity : Activity() {
         setOnClickListener { click() }
     }
 
+    private var showPage: (Int) -> Unit = {}
+    private var refreshHome: () -> Unit = {}
+
+    private fun dashboard(shell: LinearLayout, scroll: ScrollView, root: LinearLayout,
+                          tools: View, personalTools: View, panel: View, toggles: View) {
+        val home = column()
+        val preferences = column()
+        val inbox = column()
+        fun move(view: View, target: LinearLayout) {
+            root.removeView(view)
+            target.addView(view,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
+        }
+        move(toggles,preferences)
+        move(directSwitch,preferences)
+        move(tools,inbox)
+        move(personalTools,inbox)
+        while (root.indexOfChild(panel)+1 < root.childCount) {
+            val v = root.getChildAt(root.indexOfChild(panel)+1)
+            if (v is TextView && v.text=="YOUR TOOLS") root.removeView(v) else move(v,preferences)
+        }
+        val greeting = label("",24,"#F1F5FF").apply {
+            gravity=Gravity.START
+            setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+        }
+        val date = label("",13,muted).apply { gravity=Gravity.START; letterSpacing=.08f }
+        home.addView(date,-1,-2)
+        home.addView(greeting,-1,-2)
+        val metrics = LinearLayout(this)
+        val cards = listOf("Messages","Missed","Mail").mapIndexed { i,name ->
+            action(name) {
+                when(i) { 0 -> messages.show(); 1 -> calls.dashboard(); else -> mail.dashboard() }
+            }.apply {
+                textSize=14f
+                setPadding(dp(2),dp(8),dp(2),dp(8))
+                setTextColor(Color.parseColor(listOf("#80F1E2","#FFCA9D","#CCC1FF")[i]))
+                metrics.addView(this,LinearLayout.LayoutParams(0,-2,1f).apply { if (i>0) marginStart=dp(6) })
+            }
+        }
+        home.addView(metrics,-1,-2)
+        refreshHome = {
+            val now=java.time.LocalDateTime.now()
+            date.text=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE  ·  d MMMM")).uppercase()
+            greeting.text=if (tamil) "வணக்கம்" else when(now.hour) {
+                in 5..11 -> "Good morning"
+                in 12..16 -> "Good afternoon"
+                else -> "Good evening"
+            }
+            val counts=listOf(MessageFeed.rows(InboxView.ALL).count { !it.reviewed },
+                runCatching { CallStore(this).rows().count { it.missed } }.getOrDefault(0),MailStore.rows().count { !it.reviewed })
+            cards.forEachIndexed { i,b ->
+                b.text=(if (CallListener.connected) counts[i].toString() else "–")+"\n"+listOf("Messages","Missed","Mail")[i]
+            }
+        }
+        root.addView(home,1,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(12) })
+        root.addView(inbox,-1,-2)
+        root.addView(preferences,-1,-2)
+        inbox.addView(label("Counts reflect captured notification previews and today’s missed call alerts.",14,muted))
+        val nav = LinearLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#10182E"))
+            setPadding(dp(4),dp(6),dp(4),dp(6))
+        }
+        shell.addView(nav,-1,-2)
+        val tabs = listOf("Home","Voice","Inbox","Memory","Setup").mapIndexed { index,title ->
+            action(title) {
+                if (engine!=null || confirmation!=null) return@action
+                if (index==3) personal.dashboard() else showPage(index)
+            }.apply {
+                textSize=12f
+                setPadding(0,0,0,0)
+                nav.addView(this,LinearLayout.LayoutParams(0,-2,1f))
+            }
+        }
+        val voiceViews = (2 until root.indexOfChild(inbox)).map(root::getChildAt)
+        showPage = { page ->
+            refreshHome()
+            home.visibility=if (page==0) View.VISIBLE else View.GONE
+            inbox.visibility=if (page==2) View.VISIBLE else View.GONE
+            preferences.visibility=if (page==4) View.VISIBLE else View.GONE
+            voiceViews.filter { it!==settings }.forEach { v ->
+                v.visibility=if (page<=1 || (page==4 && v===status)) View.VISIBLE else View.GONE
+            }
+            tabs.forEachIndexed { i,b ->
+                b.isSelected=i==page
+                b.background=shape(if (i==page) "#23465D" else "#10182E",14)
+                b.setTextColor(Color.parseColor(if (i==page) mint else muted))
+            }
+            scroll.scrollTo(0,0)
+        }
+        showPage(0)
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -343,14 +509,17 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         scroll.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
             intArrayOf(Color.parseColor("#172857"),Color.parseColor(ink),Color.parseColor("#201538")))
-        scroll.setOnApplyWindowInsetsListener { v, i ->
+        val shell = column()
+        shell.setBackgroundColor(Color.parseColor(ink))
+        shell.setOnApplyWindowInsetsListener { v, i ->
             v.setPadding(0, i.systemWindowInsetTop, 0, i.systemWindowInsetBottom)
             i
         }
         val root = column()
         root.setPadding(dp(22), dp(24), dp(22), dp(24))
         scroll.addView(root)
-        setContentView(scroll)
+        shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        setContentView(shell)
 
         root.addView(LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -375,7 +544,7 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.mic)
             setOnClickListener {
                 when {
-                    engine == null -> hands.manual()
+                    engine == null -> { dropPrompt(); hands.manual() }
                     finishingSpeech -> finishSession("Cancelled")
                     else -> {
                         waiting()
@@ -391,14 +560,14 @@ class MainActivity : Activity() {
         val wakeButton = action("Hands-free  •  Hey Success") { hands.options() }
         hands = HandsFree(this,wakeButton,status,
             { engine!=null || request!=null }, { tts?.isSpeaking==true },
-            { mode!=Mode.PHONE && spoken.isChecked }, { requestSpeech() },
+            { spoken.isChecked && (mode!=Mode.PHONE || commands.isChecked) }, { requestSpeech() },
             { stopReply(); if (engine!=null) finishSession("Hands-free off") })
         root.addView(wakeButton,-1,-2)
         settings = action("Open app settings") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
         settings.visibility = View.GONE
-        root.addView(settings)
+        root.addView(settings,root.indexOfChild(status)+1)
         commands = Switch(this).apply {
             text = "Run voice commands   "
             isChecked = prefs.getBoolean("commands",true)
@@ -531,11 +700,13 @@ class MainActivity : Activity() {
         root.addView(label("Direct calls require one exact contact and one number.",14,muted))
         root.addView(label("Your speech service may process audio online. This app saves no recordings or transcripts.",13,muted))
         choose(tamil)
+        dashboard(shell,scroll,root,tools,personalTools,panel,toggles)
     }
 
     private fun choose(value: Boolean) {
         if (tamil != value) clearChat()
         tamil = value
+        refreshHome()
         calls.language(tamil)
         prefs.edit().putBoolean("tamil", value).apply()
         for (b in listOf(english, tamilButton)) {
@@ -550,9 +721,10 @@ class MainActivity : Activity() {
     }
 
     private fun requestSpeech() {
+        showPage(1)
         stopReply()
-        reply.visibility = View.GONE
-        actions.reset()
+        if (!confirming) reply.visibility = View.GONE
+        if (!confirming) { dropPrompt(); actions.reset() }
         settings.visibility = View.GONE
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
@@ -609,6 +781,7 @@ class MainActivity : Activity() {
     }
 
     private fun finishSession(message: String) {
+        if (confirming) dropPrompt()
         val old = engine
         engine = null
         if (old != null) hands.finished()
@@ -672,10 +845,17 @@ class MainActivity : Activity() {
                 override fun onPartialResults(result: Bundle?) { if (engine === session) show(result) }
                 override fun onResults(result: Bundle?) {
                     if (engine !== session) return
+                    val decision = if (confirming) confirmation else null
                     val finalText = show(result)
+                    val names = result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(4).mapNotNull {
+                        (Commands.parse(NaturalLanguage.normalize(it)) as? Command.Person)?.takeIf { person -> person.call }?.name
+                    }
                     finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
                     if (finalText && hasWindowFocus() && !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked &&
-                        !hands.intercept(transcript.text.toString())) respond(transcript.text.toString())
+                        !hands.intercept(transcript.text.toString())) {
+                        if (decision != null) decision(transcript.text.toString())
+                        else respond(transcript.text.toString(),names)
+                    }
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
@@ -696,6 +876,7 @@ class MainActivity : Activity() {
             session.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (tamil) "ta-IN" else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,5)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
             })
         } catch (_: RuntimeException) { hands.reset(); finishSession("Speech service unavailable. Try again.") }
@@ -710,6 +891,7 @@ class MainActivity : Activity() {
         if (prefs.getBoolean("expire",false) && SessionPolicy.expired(leftAt,android.os.SystemClock.elapsedRealtime())) endSession()
         leftAt = -1
         hands.attach()
+        refreshHome()
     }
 
     override fun onNewIntent(next: Intent) {
@@ -755,6 +937,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        dropPrompt()
         if (request != null) status.text = "Chat paused"
         stopReply()
         pendingStart = false

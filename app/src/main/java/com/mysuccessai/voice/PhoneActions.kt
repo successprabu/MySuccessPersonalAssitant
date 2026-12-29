@@ -15,7 +15,7 @@ import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
 import java.util.Locale
 
-class PhoneActions(private val host: Activity, private val report: (String) -> Unit) {
+class PhoneActions(private val host: MainActivity, private val report: (String) -> Unit) {
     private var pending: Command? = null
     private var generation = 0
     private var picker: AlertDialog? = null
@@ -33,7 +33,7 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
         if (granted) run(command) else report("Permission denied. Enable it in app settings to use this command.")
     }
 
-    fun run(cmd: Command, allowDirect: Boolean = false) {
+    fun run(cmd: Command, allowDirect: Boolean = false, alternatives: List<String> = emptyList()) {
         val direct = allowDirect && host.getPreferences(Activity.MODE_PRIVATE).getBoolean("direct",false)
         reset()
         if (host.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
@@ -76,7 +76,7 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
                     .putExtra(AlarmClock.EXTRA_MINUTES, cmd.minute)
                     .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
                     "Check Clock for %02d:%02d".format(Locale.ROOT, cmd.hour, cmd.minute))
-                is Command.Person -> number(cmd)?.let { dial(it) } ?: search(cmd,direct)
+                is Command.Person -> number(cmd)?.let { dial(it) } ?: search(cmd,direct,alternatives)
             }
         } catch (_: CameraAccessException) {
             report("Flashlight unavailable. Close the camera and retry.")
@@ -143,10 +143,11 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
         },3000)
     }
 
-    private fun search(cmd: Command.Person, direct: Boolean) {
+    private fun search(cmd: Command.Person, direct: Boolean, alternatives: List<String>) {
         val token = generation
         report("Searching contacts…")
         Thread {
+            var approximate = false
             val matches = runCatching {
                 val uri = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(cmd.name))
                 val rows = mutableListOf<Pair<String,String>>()
@@ -156,14 +157,35 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
                         rows.add((it.getString(0) ?: "Contact") to number)
                     }
                 }
-                rows.toList()
+                if (cmd.call && cmd.name.any(Char::isLetter) && DirectCalls.destination(cmd,rows)==null) {
+                    approximate = true
+                    val all = mutableListOf<Pair<String,String>>()
+                    host.contentResolver.query(Phone.CONTENT_URI,arrayOf(Phone.DISPLAY_NAME,Phone.NUMBER),null,null,null)?.use {
+                        while (it.moveToNext()) {
+                            val name = it.getString(0) ?: continue
+                            val n = it.getString(1) ?: continue
+                            all.add(name to n)
+                        }
+                    }
+                    ContactMatch.candidates(listOf(cmd.name)+alternatives,all).ifEmpty {
+                        approximate = false
+                        rows
+                    }
+                } else rows
             }.getOrNull()
             host.runOnUiThread {
                 if (generation != token || host.isDestroyed || host.isFinishing ||
                     host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return@runOnUiThread
                 if (matches == null) return@runOnUiThread report("Unable to read contacts.")
-                if (matches.isEmpty()) return@runOnUiThread report("No matching phone numbers. Try a shorter name.")
-                if (direct) DirectCalls.destination(cmd,matches)?.let {
+                if (matches.isEmpty()) return@runOnUiThread host.repeatContact()
+                if (approximate && matches.size in 1..3 && host.askContact(matches) { chosen ->
+                    if (token == generation && !host.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+                        val (name,n) = matches[chosen]
+                        val number = DirectCalls.destination(Command.Person(name,true),listOf(matches[chosen]))
+                        if (direct && number != null) countdown(name,number,token) else dial(n)
+                    }
+                }) return@runOnUiThread
+                if (!approximate && direct) DirectCalls.destination(cmd,matches)?.let {
                     countdown(matches.single().first,it,token)
                     return@runOnUiThread
                 }
