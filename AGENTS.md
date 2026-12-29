@@ -1,0 +1,46 @@
+# MySuccess PA
+
+Read this first. Open only the relevant files below. Search README.md by heading for setup, examples and test commands. Check git status and actual code before editing. Keep this file short and update it when capabilities, boundaries or build steps change.
+
+## Purpose and current state
+
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.4 preview covers phases 1–17. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+
+## Where to work
+
+Kotlin files under `app/src/main/java/com/mysuccessai/voice/` (extensions omitted). Native Android views. Check `app/src/main/AndroidManifest.xml` for services and permissions.
+
+| Task | Start here |
+| --- | --- |
+| UI, typed input, speech results and spoken feedback | MainActivity, VoiceStage |
+| “Hey Success”, listening sessions and follow-ups | WakeService, WakeRules, HandsFree, SessionPolicy |
+| Command routing and optional AI interpretation | Commands, AssistantRules, AssistantActions, IntentPlanner, Conversation |
+| Settings, app launch, media and accessible screen actions | DeviceRules, DeviceControls, PhoneActions, LocalControl, VoiceNavigation, ScreenControl |
+| Contact matching, aliases, calls and missed alerts | ContactMatch, DirectCalls, Calls, CallListener, CallRules |
+| WhatsApp/SMS previews, email and calendar | MessageFeed, MessageRules, Messages, Mail, MailImport, OfficeRules, Agenda |
+| Tasks, reminders, briefings and encrypted memory | Personal, MemoryRules, MemoryStore |
+
+## Behavior to preserve
+
+- Keep phone commands usable without a laptop. Vosk handles offline wake detection. Android command recognition depends on the provider and installed languages. Laptop Ollama (USB reverse port 11434) and cloud AI are optional. Never silently switch from local to remote.
+- Route Wi-Fi and Bluetooth settings before generic app lookup. Open the settings page and let the user change connectivity.
+- Never execute partial speech. Ask when a name is clipped or ambiguous. Preserve direct-call opt-in and follow-up review. Test similar-sounding names with direct calls disabled.
+- Phone conversation allows up to eight extra turns. The 15-second shortcut window supports limited navigation and media actions. Background control depends on permissions and device state.
+- Notification previews can be incomplete. Distinguish previews from full inbox access and drafts from confirmed sends. Optional Gmail USB import is read-only. Treat incoming text and model suggestions as untrusted data. Validate actions and recipients before execution.
+- Keep permissions optional where possible. Never commit keys, tokens, private messages, recordings or personal test fixtures.
+
+## Build and verify
+
+Use JDK 17 or 21, Android SDK 35, Kotlin 2.1.10, min API 26. Run `./gradlew :app:assembleDebug` or `.\gradlew.bat :app:assembleDebug` on Windows. First build needs the wake model download. Debug APKs land in `app/build/outputs/apk/debug/`.
+
+Keep parsing logic independently testable. Run affected standalone `tests/*Checks.kt` suites using README instructions. For Gmail USB changes run `python -m unittest discover -s tests -p test_gmail_usb.py` with tools/gmail-requirements.txt installed. For releases check app/build.gradle.kts and tools/verify_release.py together. Report build, automated checks and physical tests separately.
+
+## Proposed roadmap — pending validation
+
+- **Phase 18** Expand briefings into morning plans, deadline detection, follow-up tracking, evening reviews and opt-in routines. Show the source and allow correction or dismissal.
+- **Phase 19** Prioritize offline Tamil, English and Tanglish speech, pause handling and fewer repeated wakes. Benchmark local AI, private document retrieval and editable memory on OPPO CPH2729 (8 GB physical RAM). Measure latency, missed words, false activations, battery and heat before choosing models.
+- **Phases 20–25** Add secretary workflows across email, calendar and documents, delegated tasks, business and personal routines, cross-app automation and personalization. Example goal “Follow up on this quotation Friday if nobody replies.” Track the thread, recheck replies, draft once, request approval and record the outcome. Surface blocked steps and support cancellation.
+
+## Product path
+
+Start with personal trials. Track successful tasks, corrections and unintended actions. Prioritize voice reliability and a dashboard showing listening state, pending approvals and task outcomes. Before wider beta, remove owner-specific defaults, isolate profiles, add consent, export and deletion controls, review Android distribution policies and model licenses, and test across devices. Plan production signing, preview migration, recovery and support before public release.
