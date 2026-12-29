@@ -11,6 +11,11 @@ fun main(args: Array<String>) {
         return JSONObject().put("text",text).put("result",words).toString()
     }
     val allowed = mapOf("hey success" to WakeAction.WAKE,
+        "hey success open assistant" to WakeAction.OPEN,
+        "hey success close app" to WakeAction.HOME,
+        "hey success go home" to WakeAction.HOME,
+        "hey success close you tube" to WakeAction.HOME,
+        "hey success close whats app" to WakeAction.HOME,
         "hey success battery level" to WakeAction.BATTERY,
         "hey success what time is it" to WakeAction.TIME,
         "hey success stop listening" to WakeAction.STOP)

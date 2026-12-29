@@ -270,6 +270,10 @@ class WakeService : Service() {
     }
     private fun dispatch(action: WakeAction) {
         when(action) {
+            WakeAction.OPEN, WakeAction.HOME -> {
+                if (VoiceNavigation.active?.navigate(action == WakeAction.HOME) == true) resumeWake(900)
+                else say("Unlock and tap the My Success notification.")
+            }
             WakeAction.STOP -> { stopSelf(); return }
             WakeAction.WAKE -> {
                 if (screen.get()?.wakeCommand() == true) return

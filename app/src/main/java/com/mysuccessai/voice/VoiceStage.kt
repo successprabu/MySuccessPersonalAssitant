@@ -1,0 +1,45 @@
+package com.mysuccessai.voice
+
+import android.content.Context
+import android.graphics.*
+import android.widget.FrameLayout
+import kotlin.math.*
+
+class VoiceStage(ctx: Context) : FrameLayout(ctx) {
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val density = resources.displayMetrics.density
+    private var glow: Shader? = null
+    private var level = 0f
+    init { setWillNotDraw(false) }
+    fun volume(db: Float) {
+        level = (db / 10f).coerceIn(0f,1f)
+        postInvalidateOnAnimation()
+    }
+    override fun onSizeChanged(w: Int,h: Int,oldW: Int,oldH: Int) {
+        glow = RadialGradient(w/2f,h/2f,max(1f,h/2f),
+            intArrayOf(0xCC579FFC.toInt(),0x80497AFF.toInt(),0x002E68FC),
+            floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
+    }
+    override fun onDraw(c: Canvas) {
+        val x = width/2f
+        val y = height/2f
+        pen.style = Paint.Style.FILL
+        pen.shader = glow
+        c.drawCircle(x,y,y,pen)
+        pen.shader = null
+        pen.style = Paint.Style.STROKE
+        pen.strokeWidth = density
+        pen.color = 0x955FE9FF.toInt()
+        c.drawCircle(x,y,(54+level*7)*density,pen)
+        pen.color = 0x657E94FF
+        c.drawCircle(x,y,(61+level*9)*density,pen)
+        pen.strokeWidth = 3*density
+        for (side in listOf(-1,1)) for (i in 0..12) {
+            val pos = x+side*(76+i*6)*density
+            val half = (2+abs(sin(i*1.18f+level*4))*(13-i)*(1+level*2))*density
+            pen.color = if (side < 0) 0xFF62E8DE.toInt() else 0xFFB5ACFF.toInt()
+            pen.alpha = 240-i*15
+            c.drawLine(pos,y-half,pos,y+half,pen)
+        }
+    }
+}

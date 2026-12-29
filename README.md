@@ -1,8 +1,50 @@
-# MySuccess PA · Phase 9
+# MySuccess PA · Phase 10
 
-Android 8+ • Kotlin • Android SDK 35 • version 0.9
+Android 8+ • Kotlin • Android SDK 35 • version 0.10
 
-Install **MySuccess PA** over the signed Phase 8 preview. This build uses the same preview app ID. Phase 2 remains separate.
+Install **MySuccess PA** over the signed Phase 9 preview. This build uses the same preview app ID. Phase 2 remains separate.
+
+## Phase 10 • Voice actions
+
+Select **Phone commands** and enable **Commands**. Start with the mic or **Type / edit**. These actions run locally. Android's speech service can use the network unless on-device recognition is enabled. App launches and searches use the selected apps and their own privacy settings.
+
+### Direct calls
+
+1. Choose the preferred outgoing SIM in Android phone settings. If set to ask every time, expect the SIM picker.
+2. Turn on **Direct calls • Default SIM**. Review the warning and allow Contacts and Phone. Nearby speech can trigger a call. Leave this off when you need manual approval.
+3. Say “Call Alex Taylor” using the exact saved name. With one matching contact row and one standard number a three-second dialog appears. Tap Cancel to stop it. Android handles the outgoing account. Check with a consenting contact before relying on it.
+4. Partial names, multiple numbers, numeric commands and callbacks use the selection or dialer flow. Without Contacts permission you can still dial a number for review. The app does not request call logs or SIM identifiers.
+
+### Assistant commands
+
+| Say | Expected result |
+| --- | --- |
+| Open Spotify | Match an installed launcher label. Choose if ambiguous. |
+| Open YouTube and play songs from the Tamil movie Jailer | Ask YouTube to play. If it cannot handle the intent, open results and select a video. |
+| Read my latest WhatsApp message | Read the latest available preview. |
+| Open WhatsApp and give unread messages | Read up to five new previews, newest first, then open WhatsApp after speech finishes. |
+| Read my unread SMS | Read new previews from the default messaging app. |
+| Reply saying I will call later | Draft a reply to the newest preview in the last batch. Check the displayed recipient and text before sending. |
+| Reply to WhatsApp with Thank you | Use the newest available WhatsApp preview. Quick replies require an active notification with a reply action. |
+| Forward this message via WhatsApp / Resend via SMS | Review the text of the current preview, then choose a recipient and send in the destination app. |
+| Send SMS saying Hello / Draft a WhatsApp message saying Good morning | Create new text and choose the recipient yourself. |
+| வாட்ஸ்அப் செய்திகள் படி / யூடியூப் ஜெயிலர் பாடல் போடு | Read WhatsApp previews / request a YouTube song search. |
+
+Enable **Messages** previews and Android notification access, then receive a fresh message. Enable **Speak** with an offline voice to hear messages. Use a private environment. Readout uses the latest text per active notification, up to 550 characters each. “Unread” means unreviewed in MySuccess PA. Hidden, grouped, sensitive, expired or dismissed alerts can be absent. Opening an app can clear its alerts. Read without opening if you intend to reply. There is no access to full chat history, previous sent messages or attachments.
+
+### Return from another app
+
+Choose **Voice navigation • Setup** and enable the optional accessibility service only if you want these shortcuts. It requests neither window content nor gesture control. Return to MySuccess PA and start a hands-free session. With the screen on and unlocked, say “Hey Success open assistant” in one phrase to return. Say “Hey Success close app” to go Home. Home leaves apps running and may leave media playing. No other app is force-stopped. If Android blocks navigation, tap the hands-free notification. With the listener off, launch MySuccess PA manually or through your system voice assistant.
+
+### Verification
+
+Run the existing suites below, plus the following command from the repository root with Kotlin and org.json available.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
+    java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
+    python3 tools/verify_release.py MySuccess-PA-Phase10.apk
+
+On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
 ## Phase 9 preview
 
@@ -14,7 +56,7 @@ Install **MySuccess PA** over the signed Phase 8 preview. This build uses the sa
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-Phase9.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-Phase10.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 
@@ -212,13 +254,13 @@ Choose English (India) or Tamil (India), tap the microphone and speak one comman
 | Contacts | Open contacts / Find Ravi | தொடர்புகள் திற / ரவி தேடு |
 | Phone | Call Amma | அம்மா கால் பண்ணு |
 
-Only final results are matched against local rules. Use AM/PM for 12-hour times. Check the requested alarm in Clock, where behavior depends on the installed app. Media volume changes by one step. WhatsApp Business is a fallback. Search uses the phone's contact filter and shows up to 20 phone numbers. Use the saved spelling or a shorter name if Tamil and English transliterations differ. Select the intended number and confirm in the phone dialer. The app never directly places calls.
+Only final results are matched against local rules. Use AM/PM for 12-hour times. Check the requested alarm in Clock, where behavior depends on the installed app. Media volume changes by one step. WhatsApp Business is a fallback. Search uses the phone's contact filter and shows up to 20 phone numbers. Use the saved spelling or a shorter name if Tamil and English transliterations differ. Direct calling is optional. See the Phase 10 settings above.
 
 ## Privacy and permissions
 
 - Microphone for speech. The device recognition service may use online processing. Offline support and mixed-language accuracy depend on the device.
 - Camera permission for the flashlight and camera commands. Contacts permission for searching by name. Both are requested on demand. You can decline them and continue using other features.
-- Android also grants audio settings and alarm permissions at installation. No call log, SMS or direct calling permission is requested.
+- Android also grants audio settings and alarm permissions at installation. Direct calls require optional Phone permission. No call log or SMS permission is requested.
 - The app saves preferences and local call alerts. Message previews are held in memory. Contact search results and speech transcripts stay in memory. Cloud chat is optional.
 
 ## Build and test

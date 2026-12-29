@@ -2,10 +2,10 @@ package com.mysuccessai.voice
 
 import org.json.JSONObject
 
-enum class WakeAction { WAKE, TIME, BATTERY, STOP }
+enum class WakeAction { WAKE, TIME, BATTERY, STOP, OPEN, HOME }
 
 object WakeRules {
-    const val GRAMMAR = """["hey success","hey success what time is it","hey success battery level","hey success stop listening","[unk]"]"""
+    const val GRAMMAR = """["hey success","hey success what time is it","hey success battery level","hey success stop listening","hey success open assistant","hey success go home","hey success close app","hey success close you tube","hey success close whats app","[unk]"]"""
     fun detect(result: String): WakeAction? {
         val json = runCatching { JSONObject(result) }.getOrNull() ?: return null
         val words = json.optJSONArray("result") ?: return null
@@ -17,6 +17,8 @@ object WakeRules {
         }
         return when(text) {
             "hey success" -> WakeAction.WAKE
+            "hey success open assistant" -> WakeAction.OPEN
+            "hey success go home", "hey success close app", "hey success close you tube", "hey success close whats app" -> WakeAction.HOME
             "hey success what time is it" -> WakeAction.TIME
             "hey success battery level" -> WakeAction.BATTERY
             "hey success stop listening" -> WakeAction.STOP

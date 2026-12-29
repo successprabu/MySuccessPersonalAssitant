@@ -51,7 +51,7 @@ object MessageFeed {
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()
         val body = (last?.getCharSequence("text") ?: extras.getCharSequence(Notification.EXTRA_BIG_TEXT)
             ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString()?.trim().orEmpty()
-        if (title.isBlank() || body.isBlank() || MessageRules.sensitive(body)) return
+        if (title.isBlank() || body.isBlank() || MessageRules.sensitive(body) || MessageRules.sensitive(title)) return
         val action = n.actions.orEmpty().firstOrNull { a ->
             a.actionIntent?.creatorPackage == sbn.packageName &&
                 a.remoteInputs?.any { it.allowFreeFormInput } == true &&

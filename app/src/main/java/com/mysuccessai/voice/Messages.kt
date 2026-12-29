@@ -91,7 +91,7 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         if (offline == null || engine.setVoice(offline) != TextToSpeech.SUCCESS) return toast("Install an offline $lang voice first.")
         engine.speak(content.take(3500),TextToSpeech.QUEUE_FLUSH,null,"preview")
     }
-    fun compose(item: Preview, track: (() -> Unit)? = null, event: (() -> Unit)? = null) {
+    fun compose(item: Preview, track: (() -> Unit)? = null, event: (() -> Unit)? = null, initial: String = "") {
         val mail = item.source == "Gmail"
         if (!valid(item)) return
         item.reviewed = true
@@ -99,6 +99,7 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         val box = LinearLayout(host).apply { orientation = LinearLayout.VERTICAL; setPadding(pad,0,pad,pad) }
         val draft = EditText(host).apply {
             hint = "Type a reply or dictate below"
+            setText(initial)
             minLines = 2
             isSaveEnabled = false
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO

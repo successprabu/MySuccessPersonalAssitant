@@ -60,7 +60,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
         val chat = CheckBox(host).apply { text = "AI chat • up to 3 automatic follow-ups" }
         box.addView(TextView(host).apply {
-            text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger this.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
+            text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger this.\n\nWith Voice navigation enabled and the screen unlocked, say “Hey Success open assistant” or “Hey Success close app”.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
         })
         box.addView(times)
         box.addView(sensitivity)

@@ -49,6 +49,7 @@ class MainActivity : Activity() {
         status.text = message
         if (message.startsWith("Permission denied")) settings.visibility = View.VISIBLE
     } }
+    private lateinit var directSwitch: Switch
     private lateinit var commands: Switch
     private var tts: android.speech.tts.TextToSpeech? = null
     private var speechReady = false
@@ -61,7 +62,16 @@ class MainActivity : Activity() {
     private val chat = Conversation()
     private var request: ChatRequest? = null
 
+    private lateinit var stage: VoiceStage
+    private val assistant by lazy {
+        AssistantActions(this,messages,{ tts },{ spoken.isChecked }) {
+            answer(it,false)
+            clear.isEnabled = true
+        }
+    }
+
     private fun stopReply() {
+        assistant.cancel()
         tts?.stop()
         request?.cancel()
         request = null
@@ -69,6 +79,7 @@ class MainActivity : Activity() {
 
     private fun clearChat() {
         stopReply()
+        assistant.clear()
         chat.clear()
         transcript.text = ""
         reply.text = ""
@@ -220,8 +231,9 @@ class MainActivity : Activity() {
         if (mode == Mode.PHONE) {
             val phrase = NaturalLanguage.normalize(text)
             OfficeRules.task(phrase)?.let { mail.handle(it); return }
-            MessageRules.route(phrase)?.let { messages.show(it); return }
             if (calls.handle(phrase)) return
+            AssistantRules.parse(text)?.let { assistant.run(it); return }
+            MessageRules.route(phrase)?.let { messages.show(it); return }
             val now = java.util.Date()
             val locale = Locale.forLanguageTag(if (tamil) "ta-IN" else "en-IN")
             val local = when(phrase) {
@@ -237,7 +249,7 @@ class MainActivity : Activity() {
                 }
                 else -> null
             }
-            if (local != null) answer(local) else actions.run(Commands.parse(phrase))
+            if (local != null) answer(local) else actions.run(Commands.parse(phrase),allowDirect = true)
             return
         }
         runChat(text,chat.payload(model,text,tamil),false)
@@ -289,10 +301,10 @@ class MainActivity : Activity() {
     private lateinit var tamilButton: Button
     private lateinit var settings: Button
     private lateinit var clear: Button
-    private val mint = "#5FE4CB"
-    private val ink = "#081827"
+    private val mint = "#80F1E2"
+    private val ink = "#090E21"
     private val muted = "#AEC3D5"
-    private val card = "#132B40"
+    private val card = "#19223E"
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
     private fun shape(color: String, radius: Int = 24) = GradientDrawable().apply {
         setColor(Color.parseColor(color))
@@ -312,7 +324,11 @@ class MainActivity : Activity() {
     private fun action(s: String, click: () -> Unit) = Button(this).apply {
         text = s
         isAllCaps = false
-        background = shape(card)
+        minHeight = dp(48)
+        textSize = 15f
+        background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x405CEBFF),
+            shape(card,16).apply { setStroke(dp(1),0x304AA3FF) },null)
         setTextColor(Color.parseColor(mint))
         setOnClickListener { click() }
     }
@@ -325,7 +341,8 @@ class MainActivity : Activity() {
         }
         tamil = prefs.getBoolean("tamil", false)
         val scroll = ScrollView(this)
-        scroll.setBackgroundColor(Color.parseColor(ink))
+        scroll.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.parseColor("#172857"),Color.parseColor(ink),Color.parseColor("#201538")))
         scroll.setOnApplyWindowInsetsListener { v, i ->
             v.setPadding(0, i.systemWindowInsetTop, 0, i.systemWindowInsetBottom)
             i
@@ -337,11 +354,14 @@ class MainActivity : Activity() {
 
         root.addView(LinearLayout(this).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
-            addView(label("MySuccess PA", 26, "#FFFFFF"),LinearLayout.LayoutParams(0,-2,1f))
+            addView(label("MySuccess PA", 25, "#FFFFFF").apply {
+                gravity = Gravity.START
+                setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
+            },LinearLayout.LayoutParams(0,-2,1f))
             addView(action("Privacy") { privacy() })
         },-1,-2)
         modeButton = action("Phone commands  ▾") { selectMode() }
-        root.addView(modeButton,-1,-2)
+        root.addView(modeButton,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(12) })
         val languages = LinearLayout(this).apply {
             background = shape(card)
             setPadding(dp(4),dp(4),dp(4),dp(4))
@@ -349,8 +369,8 @@ class MainActivity : Activity() {
         english = action("English") { choose(false) }
         tamilButton = action("தமிழ்") { choose(true) }
         for (b in listOf(english, tamilButton)) languages.addView(b, LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(languages, LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(18),0,dp(26)) })
-        val ring = FrameLayout(this).apply { background = shape("#123C48",100) }
+        root.addView(languages, LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(8),0,dp(4)) })
+        stage = VoiceStage(this)
         mic = ImageButton(this).apply {
             setImageResource(R.drawable.mic)
             setOnClickListener {
@@ -364,8 +384,8 @@ class MainActivity : Activity() {
                 }
             }
         }
-        ring.addView(mic, FrameLayout.LayoutParams(dp(108),dp(108),Gravity.CENTER))
-        root.addView(ring,dp(136),dp(136))
+        stage.addView(mic, FrameLayout.LayoutParams(dp(94),dp(94),Gravity.CENTER))
+        root.addView(stage,-1,dp(150))
         status = label("",17,"#FFFFFF").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         root.addView(status)
         val wakeButton = action("Hands-free  •  Hey Success") { hands.options() }
@@ -397,25 +417,51 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean("spoken",true)
             setOnCheckedChangeListener { _, on ->
                 prefs.edit().putBoolean("spoken",on).apply()
-                if (!on) tts?.stop()
+                if (!on) { assistant.cancel(); tts?.stop() }
             }
         }
         toggles.addView(commands)
         toggles.addView(spoken)
         root.addView(toggles)
+        directSwitch = Switch(this).apply {
+            text = "Direct calls • Default SIM"
+            minHeight = dp(50)
+            isChecked = prefs.getBoolean("direct",false) && callingAllowed()
+            setOnClickListener {
+                if (!isChecked) {
+                    prefs.edit().putBoolean("direct",false).apply()
+                    actions.reset()
+                } else {
+                    isChecked = false
+                    android.app.AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Call matching contacts automatically?")
+                        .setMessage("A typed or spoken call command with one exact contact and one number starts a call after 3 seconds. Nearby voices can trigger calls. Android uses your default calling SIM or asks you to choose. You can switch this off anytime.")
+                        .setNegativeButton("Cancel",null)
+                        .setPositiveButton("Enable") { _,_ ->
+                            if (callingAllowed()) enableCalling()
+                            else requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS,Manifest.permission.CALL_PHONE),91)
+                        }.show()
+                }
+            }
+        }
+        root.addView(directSwitch,-1,-2)
+        root.addView(label("YOUR TOOLS",12,muted).apply {
+            letterSpacing = 0.16f
+            gravity = Gravity.START
+        },-1,-2)
         val tools = LinearLayout(this)
-        tools.addView(action("Messages") {
+        tools.addView(action("Messages  ↗") {
             if (engine == null) { stopReply(); messages.show() }
         }, LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd = dp(6) })
-        tools.addView(action("Calls") {
+        tools.addView(action("Calls  ↗") {
             if (engine == null) { stopReply(); calls.dashboard() }
         },LinearLayout.LayoutParams(0,-2,1f))
         root.addView(tools,-1,-2)
         val personalTools = LinearLayout(this)
-        personalTools.addView(action("Memory") {
+        personalTools.addView(action("Memory  ↗") {
             if (engine == null) { stopReply(); personal.dashboard() }
         },LinearLayout.LayoutParams(0,-2,1f).apply { marginEnd = dp(6) })
-        personalTools.addView(action("Mail & Calendar") {
+        personalTools.addView(action("Mail & Calendar  ↗") {
             if (engine == null) { stopReply(); mail.dashboard() }
         },LinearLayout.LayoutParams(0,-2,1f))
         root.addView(personalTools,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
@@ -423,24 +469,39 @@ class MainActivity : Activity() {
             background = shape(card)
             setPadding(dp(18),dp(12),dp(18),dp(12))
         }
-        panel.addView(label("TRANSCRIPT",12,mint))
-        transcript = label("",21,"#FFFFFF").apply {
+        panel.addView(label("CONVERSATION",12,muted).apply { letterSpacing = 0.14f })
+        transcript = label("",18,"#FFFFFF").apply {
             minHeight = dp(36)
             setHintTextColor(Color.parseColor(muted))
         }
         panel.addView(transcript,-1,-2)
         reply = label("",18,mint).apply { visibility = View.GONE }
         panel.addView(reply,-1,-2)
-        clear = action("Clear conversation") { actions.reset(); clearChat(); status.text = "Tap the mic to speak" }
+        clear = action("Clear") { actions.reset(); clearChat(); status.text = "Tap the mic to speak" }
         panel.addView(LinearLayout(this).apply {
             addView(action("Type / edit") { typeCommand() },LinearLayout.LayoutParams(0,-2,1f))
             addView(clear,LinearLayout.LayoutParams(0,-2,1f))
         },-1,-2)
         root.addView(panel,root.indexOfChild(wakeButton)+1,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
+        root.addView(action("Voice navigation  •  Setup") {
+            android.app.AlertDialog.Builder(this).setTitle("Control navigation by voice")
+                .setMessage("Optional Android accessibility access lets MySuccess PA go Home or reopen the assistant while hands-free is running and your phone is unlocked. It does not read the screen or tap controls. Nearby voices can trigger navigation.\n\nEnable MySuccess PA • Voice navigation, return here and start Hands-free. Say “Hey Success open assistant” or “Hey Success close app” in one phrase. Home leaves the current app running. Disable access in the same settings.")
+                .setNegativeButton("Cancel",null)
+                .setPositiveButton("Accessibility settings") { _,_ ->
+                    runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+                        .onFailure { status.text = "Open Accessibility in phone settings." }
+                }.show()
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(10) })
         root.addView(action("Voice commands  •  Examples") {
             android.app.AlertDialog.Builder(this)
                 .setTitle("Tap the mic, then say")
                 .setMessage(listOf(
+                    "Open Spotify  ·  Open WhatsApp and read unread messages",
+                    "Read my latest SMS  ·  Reply saying I will call later",
+                    "Send SMS saying I’m on my way  ·  Draft WhatsApp message saying Hello",
+                    "Forward this message via WhatsApp  ·  Resend via SMS",
+                    "Play Jailer Tamil movie songs on YouTube  ·  Go home",
+                    "வாட்ஸ்அப் செய்திகள் படி  ·  யூடியூப் ஜெயிலர் பாடல் போடு",
                     "What time is it?  ·  Battery level", "இன்று என்ன தேதி  ·  மணி என்ன",
                     "For AI chat, tap Phone commands and choose Laptop or Cloud.",
                     "Remember that Alex is my manager  ·  Who is my manager?",
@@ -463,11 +524,11 @@ class MainActivity : Activity() {
                     "யூடியூப் திற  ·  கேமரா திற", "சத்தம் கூட்டு  ·  சத்தம் குறை",
                     "டார்ச் ஆன்  ·  டார்ச் ஆஃப்", "காலை 7 மணிக்கு அலாரம் வை",
                     "அம்மா தேடு  ·  அம்மா கால் பண்ணு",
-                    "Check the number in Phone and tap Call yourself. Review alarms in Clock."
+                    "Direct calls start after 3 seconds when enabled. Review alarms in Clock."
                 ).joinToString("\n\n"))
                 .setPositiveButton("Got it",null).show()
         }, LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(12) })
-        root.addView(label("Calls open the dialer for confirmation.",14,mint))
+        root.addView(label("Direct calls require one exact contact and one number.",14,muted))
         root.addView(label("Your speech service may process audio online. This app saves no recordings or transcripts.",13,muted))
         choose(tamil)
     }
@@ -498,8 +559,18 @@ class MainActivity : Activity() {
         else listen()
     }
 
+    private fun callingAllowed() = listOf(Manifest.permission.READ_CONTACTS,Manifest.permission.CALL_PHONE)
+        .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
+
+    private fun enableCalling() {
+        directSwitch.isChecked = callingAllowed()
+        prefs.edit().putBoolean("direct",directSwitch.isChecked).apply()
+        status.text = if (directSwitch.isChecked) "Direct calls enabled" else "Allow Phone and Contacts for direct calls"
+    }
+
     override fun onRequestPermissionsResult(code: Int, names: Array<out String>, grants: IntArray) {
         super.onRequestPermissionsResult(code,names,grants)
+        if (code == 91) { enableCalling(); return }
         if (code == 81) { hands.start(); return }
         if (code == 71) {
             if (grants.firstOrNull() != PackageManager.PERMISSION_GRANTED) status.text = "Notifications off. Review reminders in Memory."
@@ -544,7 +615,11 @@ class MainActivity : Activity() {
         old?.destroy()
         mic.removeCallbacks(timeout)
         finishingSpeech = false
-        mic.background = shape(mint,100)
+        stage.volume(0f)
+        mic.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.WHITE,Color.parseColor(mint),Color.parseColor("#7FB1FF"))).apply {
+            shape = GradientDrawable.OVAL
+        }
         mic.contentDescription = "Start listening"
         modeButton.isEnabled = true
         commands.isEnabled = true
@@ -614,7 +689,7 @@ class MainActivity : Activity() {
                     })
                 }
                 override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(value: Float) {}
+                override fun onRmsChanged(value: Float) { if (engine === session) stage.volume(value) }
                 override fun onBufferReceived(data: ByteArray?) {}
                 override fun onEvent(type: Int, data: Bundle?) {}
             })
@@ -628,6 +703,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (!callingAllowed()) {
+            directSwitch.isChecked = false
+            prefs.edit().putBoolean("direct",false).apply()
+        }
         if (prefs.getBoolean("expire",false) && SessionPolicy.expired(leftAt,android.os.SystemClock.elapsedRealtime())) endSession()
         leftAt = -1
         hands.attach()

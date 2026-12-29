@@ -33,7 +33,8 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
         if (granted) run(command) else report("Permission denied. Enable it in app settings to use this command.")
     }
 
-    fun run(cmd: Command) {
+    fun run(cmd: Command, allowDirect: Boolean = false) {
+        val direct = allowDirect && host.getPreferences(Activity.MODE_PRIVATE).getBoolean("direct",false)
         reset()
         if (host.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
             report("Unlock the phone and try again.")
@@ -75,7 +76,7 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
                     .putExtra(AlarmClock.EXTRA_MINUTES, cmd.minute)
                     .putExtra(AlarmClock.EXTRA_SKIP_UI, false),
                     "Check Clock for %02d:%02d".format(Locale.ROOT, cmd.hour, cmd.minute))
-                is Command.Person -> number(cmd)?.let { dial(it) } ?: search(cmd)
+                is Command.Person -> number(cmd)?.let { dial(it) } ?: search(cmd,direct)
             }
         } catch (_: CameraAccessException) {
             report("Flashlight unavailable. Close the camera and retry.")
@@ -116,13 +117,39 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
         launch(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel",n,null)), "Review the number in Phone before calling.")
     }
 
-    private fun search(cmd: Command.Person) {
+    private fun countdown(name: String, n: String, token: Int) {
+        if (host.checkSelfPermission(CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return dial(n)
+        val dialog = AlertDialog.Builder(host)
+            .setTitle("Calling $name")
+            .setMessage("$n\nDefault calling SIM • Starting in 3 seconds")
+            .setNegativeButton("Cancel") { _,_ -> report("Call cancelled") }
+            .create()
+        dialog.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        picker = dialog
+        dialog.show()
+        val view = dialog.window?.decorView ?: return
+        view.postDelayed({
+            if (token != generation || !dialog.isShowing || !view.hasWindowFocus() ||
+                host.isFinishing || host.isDestroyed || host.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+                dialog.dismiss()
+                return@postDelayed
+            }
+            dialog.dismiss()
+            if (host.checkSelfPermission(CALL_PHONE) != PackageManager.PERMISSION_GRANTED ||
+                !host.getPreferences(Activity.MODE_PRIVATE).getBoolean("direct",false)) return@postDelayed dial(n)
+            // Leave account selection to Android and the user's calling SIM preference.
+            runCatching { host.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel",n,null))) }
+                .onFailure { dial(n) }
+        },3000)
+    }
+
+    private fun search(cmd: Command.Person, direct: Boolean) {
         val token = generation
         report("Searching contacts…")
         Thread {
             val matches = runCatching {
                 val uri = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(cmd.name))
-                val rows = linkedSetOf<Pair<String,String>>()
+                val rows = mutableListOf<Pair<String,String>>()
                 host.contentResolver.query(uri, arrayOf(Phone.DISPLAY_NAME,Phone.NUMBER),null,null,null)?.use {
                     while (rows.size < 20 && it.moveToNext()) {
                         val number = it.getString(1) ?: continue
@@ -136,6 +163,10 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
                     host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return@runOnUiThread
                 if (matches == null) return@runOnUiThread report("Unable to read contacts.")
                 if (matches.isEmpty()) return@runOnUiThread report("No matching phone numbers. Try a shorter name.")
+                if (direct) DirectCalls.destination(cmd,matches)?.let {
+                    countdown(matches.single().first,it,token)
+                    return@runOnUiThread
+                }
                 report("Found ${matches.size} phone numbers (up to 20)")
                 val labels = matches.map { (name,n) -> "$name\n$n" }.toTypedArray()
                 val dialog = AlertDialog.Builder(host)
@@ -143,7 +174,10 @@ class PhoneActions(private val host: Activity, private val report: (String) -> U
                     .setNegativeButton("Close",null)
                 if (cmd.call) dialog.setItems(labels) { _, i -> dial(matches[i].second) }
                 else dialog.setMessage(labels.joinToString("\n\n"))
-                picker = dialog.show()
+                picker = dialog.create().also {
+                    it.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    it.show()
+                }
             }
         }.start()
     }
