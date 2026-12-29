@@ -1,8 +1,34 @@
-# MySuccess PA · Phase 21
+# MySuccess PA · Phase 22
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.8 preview
+Android 8+ • Kotlin • Android SDK 35 • version 2.9 preview
 
-Install over the signed 2.7 preview. No new Android permissions. Open **Home → Goals** or use Phone commands.
+Install over the signed 2.8 preview. No new Android permissions. Open **Home → Business** or use Phone commands.
+
+## Business assistant
+
+| Try saying | What happens |
+| --- | --- |
+| Open business | View outstanding balances and sales counts |
+| Add customer Example Stores | Review name, phone, email and private notes |
+| Find customer Example | Search saved customers |
+| New enquiry for Example Stores | Confirm the customer and record a sales enquiry |
+| Create quotation for Example Stores | Enter customer-facing terms and INR total |
+| Open quotations | Review quotes, draft quotation emails and mark accepted or lost |
+| Record payment of 1250 from Example Stores | Select customer and accepted sale, then confirm the payment |
+| Pending payments | See balances for accepted work |
+| Business follow-ups | Review sales contacts and scheduled payment reminders |
+| Daily business report | Read today's activity and current outstanding balances |
+
+**Sales workflow.** Tap a record → Actions. Convert an existing enquiry with Create quotation. Starting a new quotation from Home makes a separate record. Mark accepted only after confirmation. Marking a sale lost clears its alerts. Payment entries record receipts only and never transfer funds. Totals use integer paise. Use unique receipt references. Open Payment history & corrections to void incorrect entries and then record the correct amount. Voiding restores the balance and can reactivate its alert. An active receipt prevents changing the amount or deleting the sale.
+
+**Reminders and communication.** Set a follow-up and a payment time separately. Only scheduled reminders generate private prompts. Android may delay them. Complete a follow-up or reschedule it after contacting the customer. Full payment suppresses the payment alert. Set the optional daily report prompt in Business. Tapping it displays the report silently. The spoken command uses Speak and an offline voice. Drafts use the secretary review screen and require manual sending in Gmail. Keep private details out of quotation scope and terms.
+
+**Reports.** New records, accepted sales and non-voided collections use local calendar dates. The pipeline and balances reflect current records. Reports change when you edit, void or delete records. The optional local model suggests priorities from the report. This is a personal tracker without bank sync, automatic collection, formal invoices or tax calculations. Business data is encrypted on this phone separately from Memory and Goals. Deleting app data removes it.
+
+**Device checks.** Use a sample customer, convert a ₹1,000.01 quote, record ₹400 and verify ₹600.01 remains. Schedule both alerts, settle the balance and verify only the follow-up remains. Void the final payment and check the alert and daily totals. Restart the phone, deny notifications and check manual access. Review a draft in Gmail without sending.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/BusinessRules.kt tests/BusinessChecks.kt -cp json-20240303.jar -include-runtime -d business.jar
+    java -cp business.jar:json-20240303.jar com.mysuccessai.voice.BusinessChecksKt
 
 ## Goals and delegation
 
@@ -144,7 +170,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.8.apk
+    python3 tools/verify_release.py MySuccess-PA-2.9.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -184,7 +210,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.8.apk
+    python3 tools/verify_release.py MySuccess-PA-2.9.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -220,7 +246,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.8.apk
+    python3 tools/verify_release.py MySuccess-PA-2.9.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -245,7 +271,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.8.apk
+    python3 tools/verify_release.py MySuccess-PA-2.9.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -287,7 +313,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.8.apk
+    python3 tools/verify_release.py MySuccess-PA-2.9.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -301,7 +327,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.8.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.9.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

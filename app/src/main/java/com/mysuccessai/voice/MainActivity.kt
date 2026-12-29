@@ -31,6 +31,7 @@ class MainActivity : Activity() {
         dropPrompt()
         hands.stopped(reason)
     }
+    private val business by lazy { Business(this,secretary,personal,localAI,::privateAnswer) }
     private val goals by lazy { Goals(this,mail,personal,secretary,localAI,::privateAnswer) }
     private val secretary by lazy { Secretary(this,agenda,personal,mail,localAI,::privateAnswer) }
     private val localAI by lazy {
@@ -404,6 +405,7 @@ class MainActivity : Activity() {
 
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if (business.handle(raw)) return
         if (goals.handle(raw)) return
         if (secretary.handle(raw)) return
         if (localAI.handle(raw)) return
@@ -621,6 +623,9 @@ class MainActivity : Activity() {
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         home.addView(action("Goals   ·   Delegate & track   ↗") {
             if (engine==null && request==null && !confirming) { stopReply(); goals.dashboard() }
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+        home.addView(action("Business   ·   Customers & sales   ↗") {
+            if (engine==null && request==null && !confirming) { stopReply(); business.dashboard() }
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         refreshHome = {
             val now=java.time.LocalDateTime.now()
@@ -1154,11 +1159,13 @@ class MainActivity : Activity() {
         super.onPostResume()
         val data = intent.data ?: return
         if (!MemoryStore(this).accepts(intent)) return
-        if (data.scheme != "pa" || data.schemeSpecificPart !in (71..80).map { "memory/$it" }) return
+        if (data.scheme != "pa" || data.schemeSpecificPart !in (71..82).map { "memory/$it" }) return
         intent.data = null
         if (getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
         stopReply()
         when (data.schemeSpecificPart) {
+            "memory/81" -> business.reminders()
+            "memory/82" -> business.report(false)
             "memory/80" -> goals.dashboard()
             "memory/71" -> personal.due()
             "memory/72" -> personal.brief(false)

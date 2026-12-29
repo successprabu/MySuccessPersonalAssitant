@@ -18,7 +18,7 @@ class MemoryStore(private val ctx: Context) {
         val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "MySuccessPA.memory.v1"
         (keystore.getKey(alias,null) as? SecretKey)?.let { return it }
-        check(!prefs.contains("vault") && !prefs.contains("place") && !prefs.contains("documents") && !prefs.contains("goals"))
+        check(!prefs.contains("vault") && !prefs.contains("place") && !prefs.contains("documents") && !prefs.contains("goals") && !prefs.contains("business"))
         val spec = KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256).build()
@@ -40,6 +40,13 @@ class MemoryStore(private val ctx: Context) {
         check(cipher.iv.size == 12)
         val data = cipher.iv + cipher.doFinal(value.toByteArray())
         check(prefs.edit().putString(field,Base64.encodeToString(data,Base64.NO_WRAP)).commit())
+    }
+    fun business()=unseal("business")?.let(BusinessRules::decode) ?: Book()
+    fun business(book:Book) {
+        if(book.clients.isEmpty() && book.sales.isEmpty()) check(prefs.edit().remove("business").commit())
+        else seal("business",BusinessRules.encode(book))
+        set(81,book.alarm)
+        if (book.sales.none { it.followSent || (it.dueSent && it.balance>0) }) notices.cancel(81)
     }
     fun goals()=unseal("goals")?.let(GoalRules::decode) ?: emptyList()
     fun goals(rows:List<Goal>) {
@@ -65,7 +72,14 @@ class MemoryStore(private val ctx: Context) {
         75 to "Workday follow-ups",76 to "Weekly review",77 to "Bluetooth audio",
         78 to "Saved area",79 to "Meeting preparation")
     val times = mapOf(72 to 7,73 to 20,75 to 10,76 to 17)
-    fun time(id:Int):LocalTime = LocalTime.ofSecondOfDay(prefs.getInt("time$id",times.getValue(id)*60)*60L)
+    fun businessReport(on:Boolean,time:LocalTime?=null) {
+        configure(82,on,time)
+        scheduleReport()
+    }
+    private fun scheduleReport() {
+        set(82,if(enabled(82)) PlannerRules.next(LocalDateTime.now(),time(82),false) else null)
+    }
+    fun time(id:Int):LocalTime = LocalTime.ofSecondOfDay(prefs.getInt("time$id",(times[id] ?: 19)*60)*60L)
     fun enabled(id:Int) = prefs.getBoolean("on$id",id in 72..73 && prefs.getBoolean("daily",false))
     fun configure(id:Int,on:Boolean,time:LocalTime?=null) {
         val change=prefs.edit().putBoolean("on$id",on)
@@ -90,7 +104,7 @@ class MemoryStore(private val ctx: Context) {
     private fun set(id: Int, time: LocalDateTime?) {
         val intent = Intent(ctx,MemoryAlarm::class.java).setAction("personal.$id")
         val op = PendingIntent.getBroadcast(ctx,id,intent,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        if (time == null) { alarms.cancel(op); if (id != 71) notices.cancel(id); return }
+        if (time == null) { alarms.cancel(op); if (id != 71 && id != 81) notices.cancel(id); return }
         val at = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, maxOf(at,System.currentTimeMillis()+1000),op)
     }
@@ -98,6 +112,8 @@ class MemoryStore(private val ctx: Context) {
         scheduleBriefings()
         scheduleTasks(read())
         set(80,goals().mapNotNull { it.alarm }.minOrNull())
+        scheduleReport()
+        set(81,business().alarm)
     }
     private fun scheduleTasks(rows: List<Memory>) {
         val now = LocalDateTime.now()
@@ -117,7 +133,15 @@ class MemoryStore(private val ctx: Context) {
     }
     fun fire(id: Int) {
         val now = LocalDateTime.now()
-        if (id==80) {
+        if (id==82) {
+            if (!enabled(82)) return
+            scheduleReport()
+        } else if (id==81) {
+            val before=business()
+            val next=before.fire(now)
+            business(next)
+            if (next==before) return
+        } else if (id==80) {
             val old=goals()
             val next=old.map { if(it.alarm?.let { d -> d<=now }==true) it.copy(notified=true).log("Review due") else it }
             goals(next)
@@ -137,7 +161,7 @@ class MemoryStore(private val ctx: Context) {
         notifyReview(id)
     }
     fun notifyReview(id:Int) {
-        if (id!=71 && id!=80 && !enabled(id)) return
+        if (id!=71 && id!=80 && id!=81 && !enabled(id)) return
         if (!notificationsReady()) return
         if (id==74 || id in 77..79) {
             val now=System.currentTimeMillis()
@@ -163,6 +187,8 @@ class MemoryAlarm : BroadcastReceiver() {
         val store = MemoryStore(context)
         runCatching {
             when (intent.action) {
+                "personal.81" -> store.fire(81)
+                "personal.82" -> store.fire(82)
                 "personal.80" -> store.fire(80)
                 "personal.71" -> store.fire(71)
                 "personal.72" -> store.fire(72)

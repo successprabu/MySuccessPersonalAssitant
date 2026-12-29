@@ -1,0 +1,43 @@
+package com.mysuccessai.voice
+
+import java.time.*
+
+fun main() {
+    val r=BusinessRules
+    check(r.parse("₹1,25,000.05")==12500005L)
+    check(r.parse("5,000.5")==500050L)
+    check(r.parse("0.01")==1L)
+    for(s in listOf("-10","0","1.001","1,0","1e5","999999999999","")) check(r.parse(s)==null)
+    check(r.request("Record payment of 1,250.75 from Example")==ClientRequest("payment","Example",125075))
+    check(r.request("Create quotation for Example")==ClientRequest("quotation","Example"))
+    check(r.request("Do not record payment from Alex")==null)
+    check(r.request("Record payment of 1.235 from Example")==null)
+    val client=Client("Example")
+    val now=LocalDate.now().atTime(9,0)
+    val sale=Sale(client.id,"Project",amount=100001L,follow=now.plusHours(2))
+    val quoted=sale.transition(SalesStage.QUOTED)
+    check(quoted.balance==0L && quoted.paid==0L)
+    check(runCatching { quoted.receive(CollectionEntry(100,"")) }.isFailure)
+    val accepted=quoted.transition(SalesStage.WON).copy(due=now)
+    val partial=accepted.receive(CollectionEntry(40000,"P1"))
+    check(partial.balance==60001L && partial.status=="Part paid")
+    check(runCatching { partial.receive(CollectionEntry(1,"p1")) }.isFailure)
+    check(runCatching { partial.receive(CollectionEntry(60002,"P2")) }.isFailure)
+    check(runCatching { partial.transition(SalesStage.LOST) }.isFailure)
+    val full=partial.receive(CollectionEntry(60001,"P2"))
+    check(full.balance==0L && full.status=="Paid" && full.alarm==now.plusHours(2))
+    val corrected=full.reverse(1)
+    check(corrected.paid==40000L && corrected.alarm==now)
+    check(runCatching { corrected.reverse(1) }.isFailure)
+    val book=Book(listOf(client),listOf(corrected))
+    check(r.decode(r.encode(book))==book)
+    check(book.alarm==now && book.fire(now).alarm==now.plusHours(2))
+    check(book.fire(now).fire(now)==book.fire(now))
+    check(book.fire(now.plusHours(3)).alarm==null)
+    check(book.report(now).contains("Collected today · ₹400.00"))
+    check(book.report(now).contains("Outstanding · ₹600.01"))
+    check(book.report(now.plusDays(1)).contains("Collected today · ₹0.00"))
+    check(Book(listOf(client),listOf(quoted)).report(now).contains("Outstanding · ₹0.00"))
+    check(quoted.transition(SalesStage.LOST).alarm==null)
+    println("Customer storage, amounts, stages, partial and voided receipts, alarms and daily totals passed")
+}

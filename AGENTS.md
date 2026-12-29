@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.8 preview covers phases 1–21. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 2.9 preview covers phases 1–22. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -20,6 +20,7 @@ Kotlin files under `app/src/main/java/com/mysuccessai/voice/` (extensions omitte
 | WhatsApp/SMS previews, email and calendar | MessageFeed, MessageRules, Messages, Mail, MailImport, OfficeRules, Agenda |
 | Tasks, reminders, briefings and encrypted memory | Personal, MemoryRules, MemoryStore |
 | Offline speech, private retrieval, local model | SpeechProfile, VoiceLab, PrivateRules, OnPhone, MemoryStore |
+| Customers, sales, payments, daily reports | Business, BusinessRules, MemoryStore (alarms 81–82), Secretary.businessDraft |
 | Goals and thread checks | Goals, GoalRules, MemoryStore (alarm 80), MailImport, tools/gmail_usb.py |
 | Executive secretary | Secretary, SecretaryRules, Agenda, Personal, OnPhone |
 | My day, deadline review, opt-in routines | PlannerRules, Suggestions, RoutineContext, Personal, MemoryStore |
@@ -55,9 +56,13 @@ Executive secretary ranks available previews, prepares meetings, extracts docume
 
 Goals store encrypted plans, deadlines and progress separately. Use Goals.handle before Secretary to capture conditional follow-ups. Gmail USB --sent selects a single-recipient message. --check-thread checks one exact thread and anchor, including read mail. No continuous monitoring. Block on failure or new activity. Require fresh user approval, allow only one Gmail handoff per goal and never infer sending. Run GoalChecks and both test_*usb.py suites. See README → Goals and delegation.
 
+## Phase 22
+
+Business records use a separate encrypted Book. Store INR amounts in integer paise. Only accepted sales have receivables. Preserve voided entries, prevent overpayment and keep follow-up alerts independent of payment settlement. Require confirmation for every payment entry. Never move funds or send automatically. Quotation terms are customer-facing. Run BusinessChecks and see README → Business assistant.
+
 ## Proposed roadmap
 
-Phases 22–25 cover business and personal routines, cross-app automation and personalization.
+Phases 23–25 cover personal routines, cross-app automation and personalization.
 
 ## Product path
 

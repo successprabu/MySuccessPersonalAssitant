@@ -226,6 +226,7 @@ class Secretary(private val host:Activity,private val agenda:Agenda,private val 
                 }
             }.setNeutralButton("Source") { _,_ -> if (ready()) show(dialog(name).setMessage(text.take(12000))) })
     }
+    fun businessDraft(subject:String,to:String,body:String) = compose(subject,to,3,body)
     private fun compose(topic:String,address:String,style:Int,initial:String?=null,source:String="") {
         if (!ready()) return
         val box=LinearLayout(host).apply { orientation=LinearLayout.VERTICAL; setPadding(32,12,32,12) }
