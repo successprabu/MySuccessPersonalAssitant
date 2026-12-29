@@ -162,7 +162,7 @@ class Mail(private val host: Activity, private val agenda: Agenda, private val m
         }
     }
 
-    private fun fetch() {
+    fun fetch() {
         val pin = EditText(host).apply {
             hint = "One-time laptop code"
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
@@ -181,7 +181,7 @@ class Mail(private val host: Activity, private val agenda: Agenda, private val m
                         if (generation != stamp || host.isDestroyed || !unlocked()) return@runOnUiThread
                         result.onSuccess { batch ->
                             MailStore.rows().filter { it.key.startsWith("usb:") }.forEach { MailStore.remove(it.key) }
-                            batch.forEach { msg -> MailStore.add(Preview("usb:"+msg.id,"Gmail",msg.title,msg.body,msg.time,null,null,msg.address,msg.subject)) }
+                            batch.forEach { msg -> MailStore.add(Preview("usb:"+msg.id,"Gmail",msg.title,msg.body,msg.time,null,null,msg.address,msg.subject,msg.thread)) }
                             if (batch.isEmpty()) toast("No readable unread mail found.") else handle(OfficeTask.INBOX)
                         }.onFailure { toast("Check USB forwarding, the laptop helper and pairing code.") }
                     }

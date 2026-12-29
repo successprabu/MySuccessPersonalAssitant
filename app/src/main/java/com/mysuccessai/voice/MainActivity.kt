@@ -31,6 +31,7 @@ class MainActivity : Activity() {
         dropPrompt()
         hands.stopped(reason)
     }
+    private val goals by lazy { Goals(this,mail,personal,secretary,localAI,::privateAnswer) }
     private val secretary by lazy { Secretary(this,agenda,personal,mail,localAI,::privateAnswer) }
     private val localAI by lazy {
         OnPhone(this,{ showPage(1); clear.isEnabled=true; privateAnswer(it) },
@@ -403,6 +404,7 @@ class MainActivity : Activity() {
 
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if (goals.handle(raw)) return
         if (secretary.handle(raw)) return
         if (localAI.handle(raw)) return
         val text=if (phoneReady() && prefs.getBoolean("mixed",false)) PrivateRules.mixed(raw) else raw
@@ -616,6 +618,9 @@ class MainActivity : Activity() {
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         home.addView(action("Executive secretary   ·   Work briefing   ↗") {
             if (engine==null && request==null && !confirming) { stopReply(); secretary.open(Desk.HOME) }
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+        home.addView(action("Goals   ·   Delegate & track   ↗") {
+            if (engine==null && request==null && !confirming) { stopReply(); goals.dashboard() }
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         refreshHome = {
             val now=java.time.LocalDateTime.now()
@@ -1149,11 +1154,12 @@ class MainActivity : Activity() {
         super.onPostResume()
         val data = intent.data ?: return
         if (!MemoryStore(this).accepts(intent)) return
-        if (data.scheme != "pa" || data.schemeSpecificPart !in (71..79).map { "memory/$it" }) return
+        if (data.scheme != "pa" || data.schemeSpecificPart !in (71..80).map { "memory/$it" }) return
         intent.data = null
         if (getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
         stopReply()
         when (data.schemeSpecificPart) {
+            "memory/80" -> goals.dashboard()
             "memory/71" -> personal.due()
             "memory/72" -> personal.brief(false)
             "memory/73" -> personal.brief(true)
@@ -1196,6 +1202,7 @@ class MainActivity : Activity() {
         stopReply()
         pendingStart = false
         if (engine != null) finishSession("Paused. Tap to speak again.")
+        goals.stop()
         localAI.lab.close()
         localAI.clear()
         hands.detach()

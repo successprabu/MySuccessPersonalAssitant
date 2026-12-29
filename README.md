@@ -1,8 +1,29 @@
-# MySuccess PA · Phase 20
+# MySuccess PA · Phase 21
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.7 preview
+Android 8+ • Kotlin • Android SDK 35 • version 2.8 preview
 
-Install over the signed 2.6 preview. Existing personal records load without a follow-up marker. No new Android permissions. Open **Home → Executive secretary** or use Phone commands.
+Install over the signed 2.7 preview. No new Android permissions. Open **Home → Goals** or use Phone commands.
+
+## Goals and delegation
+
+| Try saying | What happens |
+| --- | --- |
+| Delegate prepare a quotation then confirm pricing Friday at 3 pm | Review two steps, edit the deadline and save |
+| My goals | See active goals and closed history |
+| Goal progress | Hear a progress report with blockers, due dates and approvals |
+| Follow up on this quotation Friday if nobody replies | Create a conditional goal and choose an email to monitor |
+| Track email replies | Start from a Gmail message |
+
+Review the date before saving. A weekday without a time can suggest 9 AM. Missing or unsupported dates default to about 24 hours from creation. Alerts use inexact Android alarms and may be delayed. Choose a goal → Actions to work on the current step, record progress, mark waiting or blocked, resume, reschedule, cancel or record the outcome. Optional on-device Gemma can suggest steps. Progress is based on completed steps. Work on step opens related tools. The user verifies completion. Goal records are encrypted separately from personal memory. Close a goal and delete it from Completed & cancelled to remove it. Each retains up to 35 recent events.
+
+### Check a quotation thread
+
+1. Use the updated tools/gmail_usb.py with the existing Gmail USB setup below. Run `python tools/gmail_usb.py --sent` on the trusted laptop. In Goals → Track a Gmail thread → Choose sent email via USB enter the one-time code. For an existing conditional goal use Actions → Link Gmail thread. Choose a single-recipient message from up to 20 recent sent messages. Alternatively import unread mail with the updated helper and select a message under Goals.
+2. Verify the address and subject, link the thread and save. The deadline prompts review. The phone does not maintain continuous Gmail access.
+3. When ready, run `python tools/gmail_usb.py --check-thread` with the same Gmail account. Open the goal → Actions → Check thread via USB. Enter the new code. The read-only helper checks thread metadata using the linked message ID. It returns counts only, including read and archived messages. Drafts are excluded. A changed thread or failed check pauses drafting. Review Gmail manually to resolve a blocker. Other threads and permanently deleted messages are outside this check.
+4. If unchanged, review the proposed follow-up. Approval expires after two minutes or when leaving the activity. Check again if needed. Approval opens a new Gmail compose window once per goal. It does not send or prove delivery. Record the actual outcome manually. If you cancel in Gmail, record that outcome too.
+
+**Verification.** Run GoalChecks with the SecretaryChecks dependencies plus GoalRules.kt. Run `python -m unittest discover -s tests -p 'test_*usb.py'` with the Gmail dependencies. On the phone test restart, overdue prompts, cancellation, no USB, wrong account, replies marked read, a second outbound email, expired approval and a cancelled compose. Use test accounts and verify recipients.
 
 ## Executive secretary
 
@@ -123,7 +144,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.7.apk
+    python3 tools/verify_release.py MySuccess-PA-2.8.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -163,7 +184,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.7.apk
+    python3 tools/verify_release.py MySuccess-PA-2.8.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -199,7 +220,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.7.apk
+    python3 tools/verify_release.py MySuccess-PA-2.8.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -224,7 +245,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.7.apk
+    python3 tools/verify_release.py MySuccess-PA-2.8.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -266,7 +287,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.7.apk
+    python3 tools/verify_release.py MySuccess-PA-2.8.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -280,7 +301,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.7.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.8.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 
