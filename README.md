@@ -1,8 +1,31 @@
-# MySuccess PA · Phase 18
+# MySuccess PA · Phase 19
 
-Android 8+ • Kotlin • Android SDK 35 • version 2.5 preview
+Android 8+ • Kotlin • Android SDK 35 • version 2.6 preview
 
-Install over the signed 2.4 preview. Keep app data. Existing daily prompts keep their previous setting. Newly introduced routines start off.
+Install over the signed 2.5 preview. Existing tasks, aliases, and scheduled routines use the same vault. No new Android permissions.
+
+## On this phone
+
+**Speech.** Select Phone commands, enable commands and disable laptop interpretation. In Privacy turn on Require on-device speech, Tanglish and longer pauses. Select English or Tamil as the primary language. Android 12+ needs an on-device provider. Android 14+ providers may switch between en-IN and ta-IN with both packs. Timing, switching and hints depend on the provider. Offline AI describes inference. The microphone can still use network recognition unless on-device speech is required.
+
+Stop Hands-free. Open Home → On this phone → Offline voice check & packs. Grant microphone access first. Request each language pack individually on Android 13+ if needed. A request does not prove installation. Test in airplane mode. Try “Call Mercy Prabu”, “Wi-Fi settings open pannu” and “வாட்ஸ்அப் ஓபன் பண்ணு”. The test listener only compares words, including duplicates, and never dispatches actions. Outside the test, leave direct calls off during trials. Turn on Phone conversation under Hands-free and optionally select 16 follow-ups in Privacy. Wait for Listening between turns. Stop with “End conversation”.
+
+**Local knowledge.** Under On this phone import UTF-8 text or Markdown up to 256 KiB per document, 10 files and 500,000 content characters total. Imports are encrypted separate copies. Delete them through Manage private files. Edit notes via Edit personal memory. Clearing personal memory does not delete imported copies. Avoid sensitive information. Local retrieval matches terms, so use keywords in the source language.
+
+| Example | Scope |
+| --- | --- |
+| Ask my files what is the quotation deadline | Matching document excerpts with filename and passage number |
+| Ask my notes what is my preferred language | Saved memory excluding completed items and contact aliases |
+| Ask offline explain microservices | General on-device model, no private retrieval |
+| Ask offline again give an example | Continue the previous scope within two minutes while the app stays open |
+| Clear local conversation | Clear conversation and visible response |
+
+**Optional generation.** Search works without a model. For generated answers obtain a trusted [Gemma 3 1B IT model](https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main) under its publisher terms. Candidate for OPPO testing is Gemma3-1B-IT_seq128_q4_block32_ekv1280.task. Select On this phone → Import Gemma model and keep the app open through validation. Only MediaPipe .task LLM bundles under 950 MB are accepted. Install and each generation use the CPU and release the engine afterward. Low memory can prevent generation. Results may be inaccurate. Check the displayed sources. Outputs never execute as commands. Remove model deletes the app copy. Original downloads remain separate.
+
+**Physical checks pending.** On OPPO CPH2729 compare identical phrases with each voice profile, including background noise. Record missing words, false wakes over 15 minutes of silence/TV, battery change and temperature. Check Voice & performance for recognition failures and last query timing. Test offline, lock, clear, missing packs, memory edits, file deletion and model removal. Test before making any model the default.
+
+    kotlinc app/src/main/java/com/mysuccessai/voice/PrivateRules.kt tests/PrivateChecks.kt -include-runtime -d private-checks.jar
+    java -jar private-checks.jar
 
 ## My day
 
@@ -43,7 +66,7 @@ The recognizer requests longer pauses in Phone mode. Speech providers may ignore
 
 ### Fewer wake phrases
 
-In **Hands-free**, select **Phone conversation** and Start. The checkbox is remembered. This optional mode keeps the mic available after a wake for up to eight extra phone turns, including actions without spoken answers. Wait for Listening or the beep between turns. Silence, errors, dialogs, app changes and the session limit can end recognition. Say “End conversation” in the foreground to return to wake detection. Say “Hey Success stop listening” to stop the session.
+In **Hands-free**, select **Phone conversation** and Start. The checkbox is remembered. This optional mode keeps the mic available after a wake for up to eight extra phone turns (16 if enabled in Privacy), including actions without spoken answers. Wait for Listening or the beep between turns. Silence, errors, dialogs, app changes and the session limit can end recognition. Say “End conversation” in the foreground to return to wake detection. Say “Hey Success stop listening” to stop the session.
 
 After a phone command or supported shortcut, there is also a 15-second window for specific offline shortcuts. In another app try “Go back”, “Close app”, “Scroll down”, “Pause music”, “Next track” or “Open assistant” without a wake prefix. Successful shortcuts can renew the window. Ordinary app and call requests still need the assistant in the foreground. Existing navigation and screen permissions apply. Nearby voices can trigger actions. Direct contact calls in extra phone turns require review. The separate three-turn option still supports AI chat.
 
@@ -74,7 +97,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.5.apk
+    python3 tools/verify_release.py MySuccess-PA-2.6.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -114,7 +137,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.5.apk
+    python3 tools/verify_release.py MySuccess-PA-2.6.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -150,7 +173,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.5.apk
+    python3 tools/verify_release.py MySuccess-PA-2.6.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -175,7 +198,7 @@ Home shows the date, greeting, captured new message and mail counts and today's 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.5.apk
+    python3 tools/verify_release.py MySuccess-PA-2.6.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -217,7 +240,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-2.5.apk
+    python3 tools/verify_release.py MySuccess-PA-2.6.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -231,7 +254,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.5.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-2.6.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

@@ -31,6 +31,11 @@ class MainActivity : Activity() {
         dropPrompt()
         hands.stopped(reason)
     }
+    private val localAI by lazy {
+        OnPhone(this,{ showPage(1); clear.isEnabled=true; privateAnswer(it) },
+            { showPage(1); status.text=it },{ personal.dashboard() })
+    }
+    fun resetLocal() { clearChat(); status.text="Local conversation cleared" }
     private val personal by lazy {
         Personal(this,agenda,{ tamil },{ mode },{ privateAnswer(it) }) { question, facts ->
             if (mode != Mode.PHONE) runChat(question,MemoryRules.payload(model,question,facts,tamil),true)
@@ -90,6 +95,7 @@ class MainActivity : Activity() {
         dropPrompt()
         stopReply()
         assistant.clear()
+        localAI.clear()
         personal.forgetSuggestion()
         chat.clear()
         transcript.text = ""
@@ -132,8 +138,11 @@ class MainActivity : Activity() {
 
     private fun privacy() {
         val options = arrayOf("End session on return after 5 minutes away",
-            "Require on-device speech recognition (Android 12+)")
-        val keys = arrayOf("expire", "offlineSpeech")
+            "Require on-device speech recognition (Android 12+)",
+            "Tanglish · Tamil and English switching with on-device packs (Android 14+)",
+            "Allow longer pauses in phone commands",
+            "Phone conversation · 16 follow-ups instead of 8 on next wake")
+        val keys = arrayOf("expire", "offlineSpeech","mixed","longPause","longTurns")
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Privacy • " + mode.title)
             .setMultiChoiceItems(options, BooleanArray(keys.size) { prefs.getBoolean(keys[it],false) }) { _,i,on ->
@@ -148,7 +157,7 @@ class MainActivity : Activity() {
     }
 
     private fun typeCommand() {
-        if (engine != null || getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
+        if (engine != null || localAI.busy || getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
         hands.reset()
         stopReply()
         val field = EditText(this).apply {
@@ -391,8 +400,10 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun respond(text: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
+    private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if (localAI.handle(raw)) return
+        val text=if (phoneReady() && prefs.getBoolean("mixed",false)) PrivateRules.mixed(raw) else raw
         if (phoneReady()) {
             val s=NaturalLanguage.normalize(text)
             ConversationRules.network(text)?.let {
@@ -446,7 +457,7 @@ class MainActivity : Activity() {
             else if (command is Command.Hint && command.message.startsWith("Command not recognized")) {
                 status.text="I didn’t understand. Please repeat the whole command."
                 hands.retryOnce()
-            } else actions.run(command,allowDirect = true, alternatives = alternatives)
+            } else actions.run(command,allowDirect = text==raw, alternatives = alternatives)
             return
         }
         runChat(text,chat.payload(model,text,tamil),false)
@@ -598,6 +609,9 @@ class MainActivity : Activity() {
         home.addView(action("My day   ·   Plans, requests & routines   ↗") {
             if (engine==null) { stopReply(); personal.planner() }
         },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
+        home.addView(action("On this phone   ·   Offline AI & files   ↗") {
+            if (engine==null && request==null && !confirming) { stopReply(); localAI.menu() }
+        },LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
         refreshHome = {
             val now=java.time.LocalDateTime.now()
             date.text=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE  ·  d MMMM")).uppercase()
@@ -717,7 +731,7 @@ class MainActivity : Activity() {
         root.addView(status)
         val wakeButton = action("Hands-free  •  Hey Success") { hands.options() }
         hands = HandsFree(this,wakeButton,status,
-            { engine!=null || request!=null }, { tts?.isSpeaking==true },
+            { engine!=null || request!=null || localAI.busy }, { tts?.isSpeaking==true },
             { spoken.isChecked && (mode!=Mode.PHONE || commands.isChecked) }, { requestSpeech() },
             { stopReply(); if (engine!=null) finishSession("Hands-free off") })
         root.addView(wakeButton,-1,-2)
@@ -991,6 +1005,8 @@ class MainActivity : Activity() {
     }
 
     private fun listen() {
+        if (localAI.busy) { status.text="Wait for local processing"; return }
+        val started=android.os.SystemClock.elapsedRealtime()
         if (engine != null) return
         val offline = prefs.getBoolean("offlineSpeech",false)
         if (offline && (android.os.Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this))) {
@@ -1037,6 +1053,8 @@ class MainActivity : Activity() {
                     val decision = if (confirming) confirmation else null
                     val partial=transcript.text.toString()
                     val finalText = show(result)
+                    val clipped=ConversationRules.clippedCall(PrivateRules.mixed(partial),PrivateRules.mixed(transcript.text.toString()))
+                    localAI.sample(started,finalText && !clipped)
                     if (finalText && decision==null && phoneReady()) {
                         val other=result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(7)
                         transcript.text=ConversationRules.recover(transcript.text.toString(),other)
@@ -1046,7 +1064,7 @@ class MainActivity : Activity() {
                     }
                     finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
                     if (decision==null && phoneReady() && (!finalText ||
-                        ConversationRules.clippedCall(partial,transcript.text.toString()))) {
+                        clipped || ConversationRules.clippedCall(partial,transcript.text.toString()))) {
                         status.text="Please repeat the whole command."
                         hands.retryOnce()
                         return
@@ -1061,6 +1079,7 @@ class MainActivity : Activity() {
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
+                    localAI.sample(started,false)
                     val retry=!confirming && code in setOf(3,6,7,8) && mode==Mode.PHONE && commands.isChecked
                     finishSession(when(code) {
                         1,2 -> "Check your internet connection and retry."
@@ -1086,10 +1105,11 @@ class MainActivity : Activity() {
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,1100L)
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,1800L)
                 }
+                if (!confirming && phoneReady()) SpeechProfile.configure(this,prefs,offline)
                 if (android.os.Build.VERSION.SDK_INT>=33 && offline && mode==Mode.PHONE && commands.isChecked && !confirming) {
                     val phrases=if (checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED)
                         hints else hints.filter { it.startsWith("open ") }
-                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(listOf("Open Bluetooth settings","Open Wi-Fi settings","Inbox briefing","Read the first one")+phrases))
+                    putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(listOf("Open Bluetooth settings","Open Wi-Fi settings","Inbox briefing","Read the first one","Ask my files","Ask offline","Plan my day","என் நாள்","வாட்ஸ்அப் ஓபன் பண்ணு")+phrases))
                 }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
             })
@@ -1141,6 +1161,9 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
         super.onActivityResult(code,result,data)
+        if (code in listOf(OnPhone.FILE,OnPhone.MODEL) && result==RESULT_OK) {
+            data?.data?.takeIf { it.scheme=="content" }?.let { localAI.importFile(code,it) }
+        }
         if (code == 51) messages.dictated(if (result == RESULT_OK) data else null)
     }
 
@@ -1168,6 +1191,8 @@ class MainActivity : Activity() {
         stopReply()
         pendingStart = false
         if (engine != null) finishSession("Paused. Tap to speak again.")
+        localAI.lab.close()
+        localAI.clear()
         hands.detach()
         mic.removeCallbacks(routineCheck)
         super.onPause()

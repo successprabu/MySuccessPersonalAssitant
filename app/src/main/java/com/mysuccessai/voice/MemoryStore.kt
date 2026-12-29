@@ -18,7 +18,7 @@ class MemoryStore(private val ctx: Context) {
         val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "MySuccessPA.memory.v1"
         (keystore.getKey(alias,null) as? SecretKey)?.let { return it }
-        check(!prefs.contains("vault") && !prefs.contains("place"))
+        check(!prefs.contains("vault") && !prefs.contains("place") && !prefs.contains("documents"))
         val spec = KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256).build()
@@ -40,6 +40,11 @@ class MemoryStore(private val ctx: Context) {
         check(cipher.iv.size == 12)
         val data = cipher.iv + cipher.doFinal(value.toByteArray())
         check(prefs.edit().putString(field,Base64.encodeToString(data,Base64.NO_WRAP)).commit())
+    }
+    fun documents():List<Memory> = unseal("documents")?.let(MemoryRules::decode) ?: emptyList()
+    fun documents(rows:List<Memory>) {
+        if (rows.isEmpty()) check(prefs.edit().remove("documents").commit())
+        else seal("documents",MemoryRules.encode(rows))
     }
     fun rememberPlace(lat:Double,lon:Double) = seal("place","$lat,$lon")
     fun place() = unseal("place")?.split(",")?.map(String::toDouble)

@@ -41,6 +41,7 @@ class LocalControl(private val owner:WakeService) {
             s.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE,if (CallStore(owner).tamil) "ta-IN" else "en-IN")
+                SpeechProfile.configure(this,owner.getSharedPreferences("MainActivity",0),true)
                 if (Build.VERSION.SDK_INT>=33) putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,
                     ArrayList(DeviceRules.labels.map { "tap $it" }+listOf("scroll up","scroll down","search for")))
             })

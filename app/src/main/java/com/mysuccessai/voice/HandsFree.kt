@@ -20,6 +20,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
     private var duration = 15
     private var profile = 0
     private var batteryGuard = true
+    private var phoneLimit=8
     private var remaining = 0
     private var automatic = false
     private var waiting = false
@@ -62,7 +63,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         val chat = CheckBox(host).apply { text = "Phone and AI • listen for up to 3 follow-ups" }
         val continuous=CheckBox(host).apply {
             isChecked=host.getPreferences(Activity.MODE_PRIVATE).getBoolean("extendedPhone",false)
-            text="Phone conversation • up to 8 follow-ups. For 15 seconds after commands, navigation and media shortcuts also work without Hey Success. Nearby speech can trigger actions."
+            text="Phone conversation • up to 8 follow-ups (16 with extended turns in Privacy). For 15 seconds after commands, navigation and media shortcuts also work without Hey Success. Nearby speech can trigger actions."
         }
         box.addView(TextView(host).apply {
             text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger commands, including enabled direct calls.\n\nWith Voice navigation enabled and the screen unlocked, try “Hey Success open assistant”, “Hey Success close app” or “Hey Success go back”. Screen controls in selected apps can respond to nearby speech. Say “Hey Success scroll down” or “Hey Success control” and wait for the beep.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
@@ -142,7 +143,8 @@ class HandsFree(private val host: MainActivity, private val button: Button,
     fun wake(): Boolean {
         val s = service ?: return false
         if (!ready() || busy() || speakBusy() || waiting) return false
-        remaining = if (s.extended && host.phoneReady()) 8 else if (s.followUps) 3 else 0
+        phoneLimit=if (host.getPreferences(Activity.MODE_PRIVATE).getBoolean("longTurns",false)) 16 else 8
+        remaining = if (s.extended && host.phoneReady()) phoneLimit else if (s.followUps) 3 else 0
         retried=false
         automatic = true
         startCommand()
@@ -184,7 +186,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         if (WakeRules.end(text)) { service?.endShortcuts(); reset(); status.text = "Waiting for Hey Success"; return true }
         return false
     }
-    fun extraTurn() = automatic && service?.extended==true && remaining<8
+    fun extraTurn() = automatic && service?.extended==true && remaining<phoneLimit
     fun commandHeard() {
         if (automatic && service?.extended==true && host.phoneReady()) {
             replyQueued=true
