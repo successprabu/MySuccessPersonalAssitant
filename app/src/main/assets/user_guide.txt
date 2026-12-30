@@ -44,6 +44,7 @@ Say “Run workflow Quiet time”. Review the steps and confirm. You can also sa
 Use two to eight steps. Calls and message sending are excluded. During Hands-free, say “Hey Success cancel” to stop remaining steps. Completed actions stay in effect.
 
 # Choose where AI runs
+Open Setup → Offline AI models. Choose SmolLM for a small download or Qwen for general questions. Tap Download. Pause and resume here. After the test, use Tools → On this phone → Ask offline. Switch models with Use.
 Use Phone commands for everyday actions without a laptop. Android speech recognition may still use the internet, depending on your speech provider.
 For private files, open Tools → On this phone. Import a text document you trust and check the excerpts returned for your question.
 Laptop and cloud modes can send requests outside the phone. Check the mode on Home before speaking. Review AI suggestions before acting on them.

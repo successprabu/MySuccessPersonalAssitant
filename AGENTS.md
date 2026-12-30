@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.2.2 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.3 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -50,7 +50,7 @@ My day combines morning, evening and weekly plans with calls, mail and editable 
 
 ## Phase 19
 
-Android on-device recognition and optional Tamil/English switching depend on provider packs. VoiceLab never dispatches commands. OnPhone routes explicit local questions before external AI. Keep encrypted document copies separate from personal memory. BM25 returns excerpts without a model. Optional user-imported Gemma .task runs via MediaPipe CPU. Never forward private context or execute generated text. Follow-ups expire after two minutes or pause. Run PrivateChecks. See README → On this phone for setup. OPPO CPH2729 (8 GB) trials still needed for model compatibility, latency, missed words, false wakes, battery and heat.
+Android on-device recognition and optional Tamil/English switching depend on provider packs. VoiceLab never dispatches commands. OnPhone routes explicit local questions before external AI. Keep encrypted document copies separate from personal memory. BM25 returns excerpts without a model. MediaPipe CPU runs imported or downloaded .task files. Never forward private context or execute generated text. Follow-ups expire after two minutes or pause. Run PrivateChecks. See README → On this phone for setup. OPPO CPH2729 (8 GB) trials still needed for model compatibility, latency, missed words, false wakes, battery and heat.
 
 ## Phase 20
 
@@ -77,6 +77,10 @@ Workflows use an encrypted script list and explicit confirmation per run. Valida
 Setup → User Guide uses UserGuide.kt and assets/user_guide.txt. Start each topic with "# " and keep one paragraph per line. Test offline search, no matches and Back to topics. The release verifier checks the bundled copy.
 
 Home shows the current mode, microphone, Hands-free and two shortcuts. Tools holds the full catalog, including Memory. Setup → Personalize Home edits the optional greeting name, shortcut IDs and inbox counts in private activity preferences. Reset removes only these four keys. Keep stable IDs and the fallback order in HomeProfile. Compile HomeChecks with HomeProfile or use Kotlin friend paths. Preserve the adaptive launcher and separate notification icon. Check launcher masks, large fonts and persistence on OPPO.
+
+## Offline model downloads (3.3)
+
+Setup and On this phone use OnPhone.models and ModelDownload. Keep the public LiteRT Community revisions, sizes and SHA-256 pinned together. Only download on request. Pause on leaving the app. Keep partial files separate from installed models and legacy local.task. Verify bytes, bundle and CPU inference before activation. Test DownloadChecks with an optional folder containing both <repo>.task files. OPPO inference still needs a device check.
 
 ## Product path
 

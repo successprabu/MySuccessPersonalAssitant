@@ -21,7 +21,148 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
     val busy get()=working.get()
     val lab=VoiceLab(host)
     private val store=MemoryStore(host)
-    private val model=File(host.noBackupFilesDir,"local.task")
+    private val dir get()=host.noBackupFilesDir
+    private val imported get()=File(dir,"local.task")
+    private val choices get()=host.getSharedPreferences("offlineModels",Context.MODE_PRIVATE)
+    private val active get()=ModelDownload.models.firstOrNull {
+        it.id==choices.getString("active",null) && it.installed(dir).isFile
+    }
+    private val model get()=active?.installed(dir) ?: imported
+    private val modelName get()=active?.label ?: if(imported.isFile) "Imported model" else "None"
+    private var pauseFlag:AtomicBoolean?=null
+    fun pauseDownload() { pauseFlag?.set(true) }
+
+    private fun selectModel(m:PhoneModel?) {
+        clear()
+        choices.edit().putString("active",m?.id).apply()
+        val message="Active · $modelName"
+        status(message)
+        toast(message)
+    }
+
+    fun models() {
+        if (busy || !unlocked()) return toast("Wait for local processing")
+        val options=ModelDownload.models.map { m ->
+            val part=m.partial(dir)
+            val state=when {
+                m==active -> "Active"
+                m.installed(dir).isFile -> "Installed"
+                part.length()==m.bytes -> "Verify and install"
+                part.length()>0 -> "Resume · ${part.length()*100/m.bytes}%"
+                else -> "Download"
+            }
+            "${m.label}\n$state"
+        }.toMutableList()
+        if(imported.isFile) options.add("Imported model · "+if(active==null) "Active" else "Use")
+        pop(dialog("Offline AI models").setItems(options.toTypedArray()) { _,i ->
+            if(busy || !unlocked()) return@setItems
+            val m=ModelDownload.models.getOrNull(i) ?: return@setItems selectModel(null)
+            val dest=m.installed(dir)
+            val part=m.partial(dir)
+            val prompt=dialog(m.label)
+            if(dest.isFile) {
+                prompt.setMessage(if(active==m) "Currently active." else "Switch to this installed model?")
+                    .setPositiveButton("Use") { _,_ -> if(!busy && dest.isFile) selectModel(m) }
+                    .setNeutralButton("Remove") { _,_ -> remove(dest) }
+            } else {
+                val action=when(part.length()) { 0L -> "Download"; m.bytes -> "Install"; else -> "Resume" }
+                prompt.setMessage("LiteRT Community · Apache 2.0\n\n"+
+                    (if(m.id=="smol") "Smallest option. Try short English questions." else "Larger model for general questions.")+
+                    "\n\nDownloads directly from Hugging Face without signing in. Wi-Fi recommended. Keep this screen open. A successful test activates this model and keeps your previous one.")
+                    .setPositiveButton(action) { _,_ -> download(m) }
+                if(part.exists()) prompt.setNeutralButton("Discard file") { _,_ ->
+                    if(!busy) toast(if(part.delete()) "Download discarded" else "Could not discard file")
+                }
+            }
+            pop(prompt)
+        })
+    }
+
+    private fun remove(file:File) {
+        pop(dialog("Delete this installed model?").setPositiveButton("Delete") { _,_ ->
+            if(!busy && unlocked()) {
+                val current=file==model
+                if(!file.delete()) toast("No model removed")
+                else {
+                    if(current) { clear(); choices.edit().remove("active").apply() }
+                    toast("Model deleted · Active: $modelName")
+                }
+            }
+        })
+    }
+
+    private fun download(m:PhoneModel) {
+        if(!unlocked() || !working.compareAndSet(false,true)) return toast("Local AI busy")
+        val part=m.partial(dir)
+        val paused=AtomicBoolean()
+        pauseFlag=paused
+        val bar=ProgressBar(host,null,android.R.attr.progressBarStyleHorizontal).apply {
+            max=100
+            progress=(part.length()*100/m.bytes).toInt()
+        }
+        val dialog=dialog(m.label).setMessage("Preparing…").setView(bar).setCancelable(false)
+            .setNegativeButton("Pause",null).show()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val pause=dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        pause.setOnClickListener {
+            paused.set(true)
+            pause.isEnabled=false
+            dialog.setMessage("Pausing…")
+        }
+        Thread {
+            var tested=false
+            var message="Download paused. Choose Resume in Offline AI models."
+            try {
+                var previous=-1
+                ModelDownload.fetch(m,part,paused::get) { size ->
+                    val percent=(size*100/m.bytes).toInt()
+                    if(percent!=previous) {
+                        previous=percent
+                        host.runOnUiThread {
+                            if(!paused.get() && dialog.isShowing) {
+                                bar.progress=percent
+                                dialog.setMessage("$percent% · ${size/1000000} MB downloaded")
+                            }
+                        }
+                    }
+                }
+                if(!paused.get()) {
+                    host.runOnUiThread {
+                        if(dialog.isShowing) {
+                            pause.isEnabled=false
+                            dialog.setMessage("Checking the file and testing offline AI…")
+                        }
+                    }
+                    if(!ModelDownload.verified(part,m) || !ModelDownload.bundle(part)) {
+                        part.delete()
+                        throw LocalFailure("File verification failed. Download again.")
+                    }
+                    if(!paused.get()) { infer(part,"Say hello."); tested=true }
+                }
+            } catch(e:Exception) {
+                message=when {
+                    e is LocalFailure -> e.message!!
+                    e.message=="Storage" -> "Free at least 1 GB and retry."
+                    part.length()==m.bytes -> "Model test failed. Close other apps and retry Install or choose another model."
+                    else -> "Download interrupted. Check your connection and storage, then try again."
+                }
+                paused.set(true)
+            } finally {
+                host.runOnUiThread {
+                    working.set(false)
+                    pauseFlag=null
+                    if(dialog.isShowing && !host.isDestroyed) dialog.dismiss()
+                    if(unlocked()) {
+                        if(!tested || paused.get()) toast(message)
+                        else runCatching { android.system.Os.rename(part.path,m.installed(dir).path) }
+                            .onSuccess { selectModel(m) }
+                            .onFailure { toast("Could not install. Retry Install.") }
+                    }
+                }
+            }
+        }.start()
+    }
+
     private var generation=0
     private var previous:LocalQuestion?=null
     private var history=""
@@ -60,8 +201,8 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
         if (busy) return toast("Local processing in progress")
         val labels=arrayOf("Ask offline · general chat","Ask my files · private search","Ask my notes · saved memories",
             "Import text or Markdown","Manage private files","Edit personal memory",
-            if (model.isFile) "Replace AI model" else "Import Gemma model",
-            "Remove model","Voice & performance","Clear local conversation","Offline voice check & packs")
+            if (imported.isFile) "Replace imported model" else "Import Gemma model",
+            "Remove model","Voice & performance","Clear local conversation","Offline voice check & packs","Offline AI models · Download or switch")
         pop(dialog("On this phone").setItems(labels) { _,i ->
             if (!unlocked() || busy) return@setItems
             when(i) {
@@ -82,14 +223,13 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
                     .setNeutralButton("Model page") { _,_ ->
                         runCatching { host.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse("https://huggingface.co/litert-community/Gemma3-1B-IT/tree/main"))) }
                     })
-                7 -> pop(dialog("Delete the installed model?").setPositiveButton("Delete") { _,_ ->
-                    if (!busy && unlocked()) { clear(); toast(if (model.delete()) "Model deleted" else "No model removed") }
-                })
+                7 -> if(model.isFile) remove(model) else toast("No active model")
                 8 -> pop(dialog("This session").setMessage(voiceStats+"\n"+lastStats+"\n"+vitals()+
-                    "\nLocal model · "+(if(model.isFile) "Installed" else "Absent · search only")+
+                    "\nLocal model · "+(if(model.isFile) "Installed · $modelName" else "Absent · search only")+
                     "\nOn-device recognition · "+(if (Build.VERSION.SDK_INT>=31 && android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(host)) "Available" else "Unavailable")+
                     "\nCheck missed words and false activations manually. Audio is not recorded by this diagnostic."))
                 9 -> host.resetLocal()
+                11 -> models()
                 10 -> if (WakeService.current!=null) toast("Stop Hands-free before testing.") else lab.open()
             }
         })
@@ -159,12 +299,10 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
                 }
                 if (code==MODEL) {
                     if (!name.endsWith(".task",true) || temp.length()<100000000) throw LocalFailure("Choose a Gemma .task bundle")
-                    java.util.zip.ZipFile(temp).use { zip ->
-                        if (zip.getEntry("llm.tflite")==null || zip.getEntry("tokenizer.model")==null)
-                            throw LocalFailure("Expected a MediaPipe LLM bundle")
-                    }
+                    if(!ModelDownload.bundle(temp)) throw LocalFailure("Expected a MediaPipe LLM bundle")
                     infer(temp,"Say hello.")
-                    android.system.Os.rename(temp.path,model.path)
+                    android.system.Os.rename(temp.path,imported.path)
+                    choices.edit().remove("active").apply()
                 } else {
                     val body=text.toByteArray().decodeToString(throwOnInvalidSequence=true)
                     if (body.isBlank() || '\u0000' in body) throw LocalFailure("Select nonempty UTF-8 text")
@@ -175,7 +313,7 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
                 }
             } finally { temp.delete() }
             val message=if(code==MODEL) "Model installed" else "Private copy added"
-            return@run { status(message); toast(message) }
+            return@run { if(code==MODEL) clear(); status(message); toast(message) }
         }
     }
     private fun infer(file:File,prompt:String):String {
