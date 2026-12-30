@@ -17,6 +17,58 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
         const val FILE=191
         const val MODEL=192
         private val working=AtomicBoolean()
+        private fun generate(ctx:Context,file:File,prompt:String,limit:Int,testStage:((String)->Unit)?):String {
+        testStage?.invoke("Memory check")
+        val info=ActivityManager.MemoryInfo()
+        ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
+        if (info.lowMemory || info.availMem<1500000000L) throw LocalFailure("Low memory. Close other apps and retry.")
+        testStage?.invoke("Load model · $limit tokens")
+        val options=LlmInference.LlmInferenceOptions.builder().setModelPath(file.path)
+            .setMaxTokens(limit).setPreferredBackend(LlmInference.Backend.CPU).build()
+        return LlmInference.createFromOptions(ctx.applicationContext,options).use { engine ->
+            testStage?.invoke("Generate test reply · $limit tokens")
+            if (testStage==null && prompt.length>80 && engine.sizeInTokens(prompt)>minOf(850,limit-128)) throw LocalFailure("Shorten the question or clear local conversation.")
+            engine.generateResponse(prompt).trim().also { check(it.isNotEmpty()) { "Empty reply" } }
+        }
+    }
+
+        private fun selected(ctx:Context):Pair<File,Int> {
+            val prefs=ctx.getSharedPreferences("offlineModels",Context.MODE_PRIVATE)
+            val dir=ctx.noBackupFilesDir
+            val model=ModelDownload.models.firstOrNull { it.id==prefs.getString("active",null) && it.installed(dir).isFile }
+            return if(model==null) File(dir,"local.task") to 1024
+                else model.installed(dir) to prefs.getInt("tokens_"+model.id,1024)
+        }
+        fun hasModel(ctx:Context)=selected(ctx).first.isFile
+        private val jobs=java.util.ArrayDeque<()->Unit>()
+        private var processing=false
+        private fun nextJob() {
+            processing=jobs.isNotEmpty()
+            if(processing) jobs.removeFirst().invoke()
+        }
+        // Main-thread queue. Revalidate the notification before and after local inference.
+        internal fun suggest(ctx:Context,text:String,valid:()->Boolean,done:(String?)->Unit) {
+            val app=ctx.applicationContext
+            if(jobs.size>=6 || !ContextReply.eligible(text)) return done(null)
+            jobs.addLast {
+                if(!valid() || !working.compareAndSet(false,true)) {
+                    done(null)
+                    nextJob()
+                } else {
+                    Thread {
+                        val answer=runCatching {
+                            val (file,limit)=selected(app)
+                            ContextReply.validate(text,generate(app,file,ContextReply.prompt(text),limit,null))
+                        }.getOrNull()
+                        Handler(app.mainLooper).post {
+                            working.set(false)
+                            try { done(answer?.takeIf { valid() }) } finally { nextJob() }
+                        }
+                    }.start()
+                }
+            }
+            if(!processing) nextJob()
+        }
     }
     val busy get()=working.get()
     val lab=VoiceLab(host)
@@ -352,18 +404,7 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
                           choices.getInt("tokens_"+it.id,1024)
                       } ?: 1024,
                       testStage:((String)->Unit)?=null):String {
-        testStage?.invoke("Memory check")
-        val info=ActivityManager.MemoryInfo()
-        host.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
-        if (info.lowMemory || info.availMem<1500000000L) throw LocalFailure("Low memory. Close other apps and retry.")
-        testStage?.invoke("Load model · $limit tokens")
-        val options=LlmInference.LlmInferenceOptions.builder().setModelPath(file.path)
-            .setMaxTokens(limit).setPreferredBackend(LlmInference.Backend.CPU).build()
-        return LlmInference.createFromOptions(host.applicationContext,options).use { engine ->
-            testStage?.invoke("Generate test reply · $limit tokens")
-            if (testStage==null && prompt.length>80 && engine.sizeInTokens(prompt)>minOf(850,limit-128)) throw LocalFailure("Shorten the question or clear local conversation.")
-            engine.generateResponse(prompt).trim().also { check(it.isNotEmpty()) { "Empty reply" } }
-        }
+        return generate(host,file,prompt,limit,testStage)
     }
     val available get()=model.isFile
     fun assist(instruction:String,source:String,done:(String)->Unit) {

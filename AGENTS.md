@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.5.1 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.6 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -85,6 +85,10 @@ Home shows the current mode, microphone, Hands-free and two shortcuts. Tools hol
 ## Offline model downloads (3.3.1)
 
 Setup and On this phone use OnPhone.models and ModelDownload. Keep the public LiteRT Community revisions, sizes and SHA-256 pinned together. Only download on request. Pause on leaving the app. Keep partial files separate from installed models and legacy local.task. For pinned downloads check size and SHA-256, then test MediaPipe 0.10.35 CPU at 1280 tokens with a 512-token fallback. Preserve verified partial files after test failure. Only manual imports need ZIP entry inspection. The launcher and header use the supplied medal logo. Test DownloadChecks with an optional folder containing both <repo>.task files. OPPO inference still needs a device check.
+
+## Contextual WhatsApp replies (3.6)
+
+Messages offers per-chat AI after a local sample. MessageFeed rechecks rule identity and live unlocked notification before and after OnPhone.suggest. Use the shared CPU model lock and bounded queue. ContextReply filters preview and generated text, never execute it. No fallback sends. Run ContextReplyChecks and WhatsAppChatChecks.
 
 ## WhatsApp chat (3.5.1)
 

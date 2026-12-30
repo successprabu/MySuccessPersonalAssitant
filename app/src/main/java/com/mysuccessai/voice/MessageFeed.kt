@@ -89,6 +89,17 @@ object MessageFeed {
         if(chat!=null && current(item) && CallListener.connected &&
             !ctx.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
             val response=away.take(chat,last?.getLong("time",0L) ?: 0L,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),sender.toString())
+            val rule=away.current(chat)
+            if(response!=null && rule?.ai==true) {
+                val timestamp=last?.getLong("time",0L) ?: 0L
+                fun allowed()=away.current(chat)===rule && current(item) && CallListener.connected &&
+                    settings.getBoolean("enabled",false) && System.currentTimeMillis()-timestamp in 0L..120000L &&
+                    !ctx.getSystemService(KeyguardManager::class.java).isDeviceLocked
+                OnPhone.suggest(ctx,item.body,::allowed) { result ->
+                    if(result!=null && allowed()) send(ctx,item,"[Auto] $result")
+                }
+                return
+            }
             if(response!=null) {
                 val sent=send(ctx,item,response)
                 android.widget.Toast.makeText(ctx,if(sent) "Auto-reply handed to WhatsApp" else "Auto-reply failed for this message.",android.widget.Toast.LENGTH_SHORT).show()
