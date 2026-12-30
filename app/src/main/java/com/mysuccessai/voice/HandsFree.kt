@@ -58,6 +58,8 @@ class HandsFree(private val host: MainActivity, private val button: Button,
             adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,
                 listOf("Balanced • standard mic","Sensitive • quiet voice","Lower sensitivity • noisy room"))
         }
+        sensitivity.setSelection(host.getPreferences(Activity.MODE_PRIVATE)
+            .getInt("wakeSensitivity",0).coerceIn(0,2))
         val guard = CheckBox(host).apply { text = "Stop at 15% battery unless charging"; isChecked = true }
         val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
         val chat = CheckBox(host).apply { text = "Phone and AI • listen for up to 3 follow-ups" }
@@ -82,7 +84,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
                 batteryGuard = guard.isChecked
                 headset = bt.isChecked
                 extended = continuous.isChecked
-                host.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean("extendedPhone",extended).apply()
+                host.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean("extendedPhone",extended).putInt("wakeSensitivity",profile).apply()
                 follow = chat.isChecked
                 val permissions = mutableListOf(RECORD_AUDIO)
                 if (Build.VERSION.SDK_INT>=33) permissions.add(POST_NOTIFICATIONS)

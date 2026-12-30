@@ -20,6 +20,8 @@ object WakeRules {
             val score = words.optJSONObject(i)?.optDouble("conf",0.0) ?: return null
             if (score !in 0.76..1.0) return null
         }
+        // Two complete wakes can arrive in one final result when repeated quickly.
+        if (text=="hey success hey success") return WakeAction.WAKE
         val phrase=if (shortcuts && text in short) "hey success $text" else text
         return when(phrase) {
             "hey success list controls" -> WakeAction.LABELS
@@ -50,32 +52,45 @@ object WakeRules {
         remaining > 0 && visible && enabled && inChat
 }
 
-// 100 ms frames. Keep a short lead-in and feed trailing quiet frames for Vosk endpointing.
+// Retain up to 400 ms in memory so a soft onset survives the energy gate.
+// The ring copies samples because AudioRecord reuses its input buffer.
 class SilenceGate(profile: Int = 0) {
     private val threshold = SessionPolicy.energy(profile)
     private var quiet = 0
-    private var previous: ShortArray? = null
+    private val lead = ShortArray(6400)
+    private var head = 0
+    private var filled = 0
     private var passing = false
+
     fun feed(frame: ShortArray, count: Int, consume: (ShortArray,Int) -> Unit) {
         if (count !in 1..frame.size) return
         var energy = 0L
         for (i in 0 until count) energy += frame[i].toLong()*frame[i]
         val voiced = energy >= count*threshold*threshold
-        if (voiced) {
-            if (!passing) previous?.let { consume(it,it.size) }
-            passing = true
-            quiet = 0
-        }
-        if (passing) {
-            consume(frame,count)
-            if (!voiced) {
-                quiet += count
-                if (quiet >= 24000) passing = false
+        if (!passing && !voiced) {
+            var pos=0
+            while(pos<count) {
+                val n=minOf(count-pos,lead.size-head)
+                frame.copyInto(lead,head,pos,pos+n)
+                head=(head+n)%lead.size
+                filled=minOf(lead.size,filled+n)
+                pos+=n
             }
+            return
         }
-        if (!passing) {
-            if (previous?.size != count) previous = ShortArray(count)
-            frame.copyInto(previous!!,0,0,count)
+        if (!passing && filled>0) {
+            if (filled==lead.size && head>0) {
+                val ordered=ShortArray(filled)
+                lead.copyInto(ordered,0,head)
+                lead.copyInto(ordered,filled-head,0,head)
+                consume(ordered,filled)
+            } else consume(lead,filled)
+            head=0
+            filled=0
         }
+        passing=true
+        consume(frame,count)
+        quiet=if(voiced) 0 else quiet+count
+        if (quiet>=32000) passing=false
     }
 }

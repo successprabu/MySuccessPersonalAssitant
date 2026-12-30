@@ -10,9 +10,9 @@ object SessionPolicy {
     fun expired(leftAt: Long, now: Long) = leftAt >= 0 && now-leftAt >= AWAY_LIMIT
     fun remaining(until: Long, now: Long) = ((until-now).coerceAtLeast(0)+59999)/60000
     fun energy(profile: Int) = when(profile) {
-        1 -> 55L
+        1 -> 40L
         2 -> 160L
-        else -> 85L
+        else -> 75L
     }
     private val spaces = Regex("\\s+")
     private val prefix = Regex("^(?:hey success|ஹே சக்சஸ்|ஹே சக்ஸஸ்)[, ]+")

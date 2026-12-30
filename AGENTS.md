@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.3.2 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.3.3 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -28,6 +28,8 @@ Kotlin files under `app/src/main/java/com/mysuccessai/voice/` (extensions omitte
 | My day, deadline review, opt-in routines | PlannerRules, Suggestions, RoutineContext, Personal, MemoryStore |
 
 ## Behavior to preserve
+
+- WakeService retains 400 ms of quiet lead-in in RAM and waits for reply completion. Keep wake detection final-only. The remembered sensitivity affects energy gating, never command confidence. Run WakeChecks and Phase9Checks.
 
 - SummaryCounts hides zero categories in visible and spoken briefings. Keep navigation actions and access warnings available. Agenda.summary returns an empty string for a successful empty calendar. Run SummaryChecks.
 

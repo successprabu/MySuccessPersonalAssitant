@@ -9,6 +9,7 @@ Open Inbox for calls, messages, mail and calendar. Open Tools for your plans, sa
 In Setup → Personalize Home, enter a name, pick two different shortcuts and tap Save. Reset restores My day and Workflows without deleting tasks.
 
 # Start and stop hands-free
+For a quiet voice, select Sensitive in Hands-free. The app remembers this choice. Wait for Say Hey Success and check whether the phone or headset microphone is active.
 Unlock your phone. On Home, tap Hands-free, choose 15 minutes and start. Allow the requested permissions. Wait for “Say Hey Success”.
 Say “Hey Success” and pause. When Listening appears, say “Open YouTube”. Turn on Phone conversation for follow-up commands while the assistant is active.
 The microphone stays active during the session. Tap Stop in the notification or say “Hey Success stop listening” in one phrase.

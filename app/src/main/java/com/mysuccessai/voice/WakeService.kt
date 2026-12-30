@@ -29,6 +29,13 @@ class WakeService : Service() {
     private var lock: PowerManager.WakeLock? = null
     private var speaker: TextToSpeech? = null
     private var voiceReady = false
+    private var replyId=0L
+    private var spokenId:String?=null
+    private fun replyFinished(id:String?) {
+        handler.post {
+            if(running && id!=null && spokenId==id) resumeWake(300)
+        }
+    }
     private var headset = false
     private var routeRequested = false
     private var endAt = 0L
@@ -155,6 +162,12 @@ class WakeService : Service() {
             speaker = TextToSpeech(this) { result ->
                 handler.post {
                     val t = speaker ?: return@post
+                    t.setOnUtteranceProgressListener(object:android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(id:String?) {}
+                        override fun onDone(id:String?)=replyFinished(id)
+                        override fun onError(id:String?)=replyFinished(id)
+                        override fun onStop(id:String?,interrupted:Boolean)=replyFinished(id)
+                    })
                     val offline = t.voices?.firstOrNull { it.locale.language=="en" && !it.isNetworkConnectionRequired }
                     voiceReady = result == TextToSpeech.SUCCESS && offline!=null && t.setVoice(offline)==TextToSpeech.SUCCESS
                 }
@@ -232,7 +245,7 @@ class WakeService : Service() {
     private fun capture(recognizer: Recognizer): WakeAction? {
         recognizer.reset()
         // Give the offline decoder a noise baseline before very short commands.
-        if (extended) recognizer.acceptWaveForm(ShortArray(4800),4800)
+        recognizer.acceptWaveForm(ShortArray(4800),4800)
         val minimum = AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT)
         check(minimum>0)
         val mic = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,
@@ -271,7 +284,7 @@ class WakeService : Service() {
                 }
                 if (polls.mode(now) && inCall()) break
                 gate.feed(frame,n) { samples,count ->
-                    if (recognizer.acceptWaveForm(samples,count))
+                    if (result==null && recognizer.acceptWaveForm(samples,count))
                         result = WakeRules.detect(recognizer.result,shortcuts())
                 }
             }
@@ -285,6 +298,10 @@ class WakeService : Service() {
     // Yield the microphone before Android's speech service takes over.
     fun pauseForCommand(ready: () -> Unit) {
         held = true
+        if(spokenId!=null) {
+            spokenId=null
+            speaker?.stop()
+        }
         update("Listening for a command")
         val deadline = SystemClock.elapsedRealtime()+2500
         fun checkReleased() {
@@ -300,6 +317,7 @@ class WakeService : Service() {
     }
     fun resumeWake(delay: Long = 450) {
         if (!running) return
+        spokenId=null
         resumeAt = SystemClock.elapsedRealtime()+delay
         held = false
         synchronized(pauseLock) { pauseLock.notifyAll() }
@@ -391,9 +409,22 @@ class WakeService : Service() {
     private fun say(message: String) {
         update(message)
         if (voiceReady && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
-            notices.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL)
-            speaker?.speak(message,TextToSpeech.QUEUE_FLUSH,null,"safe")
-        resumeWake(3600)
+            notices.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
+            val id="safe-${++replyId}"
+            spokenId=id
+            if(speaker?.speak(message,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.SUCCESS) {
+                // Some TTS providers never report completion. Do not block the mic indefinitely.
+                handler.postDelayed({
+                    if(running && spokenId==id) {
+                        spokenId=null
+                        speaker?.stop()
+                        resumeWake(300)
+                    }
+                },15000)
+                return
+            }
+        }
+        resumeWake(250)
     }
     private fun fail(message: String) { failure=message; stopSelf() }
 

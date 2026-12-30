@@ -29,6 +29,10 @@ fun main(args: Array<String>) {
         "hey success answer call","hey success read messages","hey success call home","hey success volume up"))
         check(WakeRules.detect(result(s)) == null)
     check(WakeRules.detect(result("hey success",0.51)) == null)
+    check(WakeRules.detect(result("hey success hey success"))==WakeAction.WAKE)
+    for (phrase in listOf("hey success hey","hey success hey success go back","never hey success hey success"))
+        check(WakeRules.detect(result(phrase))==null)
+    check(WakeRules.detect(result("hey success hey success",0.5))==null)
     check(WakeRules.detect("{}") == null)
     check(WakeRules.stop("Stop listening."))
     check(WakeRules.end("End conversation"))
@@ -47,7 +51,25 @@ fun main(args: Array<String>) {
     feed(250)
     check(frames==2)
     repeat(50) { feed(0) }
-    check(frames==17)
+    check(frames==22)
+    val lead=SilenceGate()
+    val reused=ShortArray(1600)
+    val output=mutableListOf<Short>()
+    fun block(level:Int,n:Int=1600) {
+        reused.fill(level.toShort())
+        lead.feed(reused,n) { data,len -> output.addAll(data.take(len)) }
+    }
+    for(level in 1..6) block(level)
+    block(100)
+    check(output==listOf(3,4,5,6,100).flatMap { level -> List(1600){level.toShort()} })
+    repeat(20) { block(0) }
+    output.clear()
+    block(2,37)
+    block(100,10)
+    check(output==List(37){2.toShort()}+List(10){100.toShort()})
+    var heard=false
+    SilenceGate(1).feed(ShortArray(1600){45},1600) { _,_ -> heard=true }
+    check(heard)
     println("Wake, lock allowlist, silence, stop and follow-up checks passed")
     args.firstOrNull()?.let { path ->
         File(path).readLines().forEach { line ->
