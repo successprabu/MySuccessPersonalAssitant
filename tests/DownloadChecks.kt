@@ -24,6 +24,8 @@ fun main(args:Array<String>) {
         ModelDownload.copy("abc".byteInputStream(),f,0,3,{false}) {}
         val sample=m.copy(bytes=3,hash="ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
         check(ModelDownload.verified(f,sample))
+        ModelDownload.fetch(sample,f,{false}) { error("A completed download must never restart") }
+        check(ModelDownload.verified(f,sample))
         f.writeText("bad")
         check(!ModelDownload.verified(f,sample))
         if(args.isNotEmpty()) for(model in ModelDownload.models) {

@@ -111,6 +111,9 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
         }
         Thread {
             var tested=false
+            var failed=false
+            var stage="Download"
+            var tokens=1280
             var message="Download paused. Choose Resume in Offline AI models."
             try {
                 var previous=-1
@@ -133,18 +136,41 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
                             dialog.setMessage("Checking the file and testing offline AI…")
                         }
                     }
-                    if(!ModelDownload.verified(part,m) || !ModelDownload.bundle(part)) {
+                    stage="File verification"
+                    // Exact SHA-256 pins the whole bundle. Android ZIP readers may reject
+                    // MediaPipe's four-byte prefix even when the model is intact.
+                    if(!ModelDownload.verified(part,m)) {
                         part.delete()
                         throw LocalFailure("File verification failed. Download again.")
                     }
-                    if(!paused.get()) { infer(part,"Say hello."); tested=true }
+                    for(limit in listOf(1280,512)) {
+                        if(paused.get()) break
+                        tokens=limit
+                        try {
+                            infer(part,"Reply with the word Hello.",limit) { stage=it }
+                            tested=true
+                            break
+                        } catch(e:Exception) {
+                            if(limit==512 || e is LocalFailure) throw e
+                        }
+                    }
                 }
-            } catch(e:Exception) {
-                message=when {
-                    e is LocalFailure -> e.message!!
-                    e.message=="Storage" -> "Free at least 1 GB and retry."
-                    part.length()==m.bytes -> "Model test failed. Close other apps and retry Install or choose another model."
-                    else -> "Download interrupted. Check your connection and storage, then try again."
+            } catch(e:Throwable) {
+                if(e !is Exception && e !is LinkageError && e !is OutOfMemoryError) throw e
+                failed=!paused.get()
+                if(failed) {
+                    val reason=when {
+                        e is LocalFailure -> e.message!!
+                        e.message=="Storage" -> "Free at least 1 GB and retry."
+                        e is OutOfMemoryError -> "Not enough RAM. Close other apps and try again."
+                        e is LinkageError -> "AI runtime could not load."
+                        stage=="Download" -> "Check your connection and storage."
+                        else -> e.message.orEmpty().replace(host.applicationInfo.dataDir,"[app]")
+                            .lineSequence().filter { it.isNotBlank() }.joinToString(" ").take(280)
+                    }
+                    val next=if(part.length()==m.bytes) "Download saved. Retry Install or choose another model."
+                        else "Return to Offline AI models to try again."
+                    message="${m.label}\n$stage · ${e.javaClass.simpleName}\n$reason\n\n$next"
                 }
                 paused.set(true)
             } finally {
@@ -153,9 +179,14 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
                     pauseFlag=null
                     if(dialog.isShowing && !host.isDestroyed) dialog.dismiss()
                     if(unlocked()) {
-                        if(!tested || paused.get()) toast(message)
+                        if(failed) pop(this@OnPhone.dialog("Offline AI setup failed").setMessage(message)
+                            .setPositiveButton("Models") { _,_ -> models() })
+                        else if(!tested || paused.get()) toast(message)
                         else runCatching { android.system.Os.rename(part.path,m.installed(dir).path) }
-                            .onSuccess { selectModel(m) }
+                            .onSuccess {
+                                choices.edit().putInt("tokens_"+m.id,tokens).apply()
+                                selectModel(m)
+                            }
                             .onFailure { toast("Could not install. Retry Install.") }
                     }
                 }
@@ -316,15 +347,22 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
             return@run { if(code==MODEL) clear(); status(message); toast(message) }
         }
     }
-    private fun infer(file:File,prompt:String):String {
+    private fun infer(file:File,prompt:String,
+                      limit:Int=active?.takeIf { file==it.installed(dir) }?.let {
+                          choices.getInt("tokens_"+it.id,1024)
+                      } ?: 1024,
+                      testStage:((String)->Unit)?=null):String {
+        testStage?.invoke("Memory check")
         val info=ActivityManager.MemoryInfo()
         host.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
         if (info.lowMemory || info.availMem<1500000000L) throw LocalFailure("Low memory. Close other apps and retry.")
+        testStage?.invoke("Load model · $limit tokens")
         val options=LlmInference.LlmInferenceOptions.builder().setModelPath(file.path)
-            .setMaxTokens(1024).setPreferredBackend(LlmInference.Backend.CPU).build()
+            .setMaxTokens(limit).setPreferredBackend(LlmInference.Backend.CPU).build()
         return LlmInference.createFromOptions(host.applicationContext,options).use { engine ->
-            if (engine.sizeInTokens(prompt)>850) throw LocalFailure("Shorten the question or clear local conversation.")
-            engine.generateResponse(prompt).trim().also { check(it.isNotEmpty()) }
+            testStage?.invoke("Generate test reply · $limit tokens")
+            if (testStage==null && prompt.length>80 && engine.sizeInTokens(prompt)>minOf(850,limit-128)) throw LocalFailure("Shorten the question or clear local conversation.")
+            engine.generateResponse(prompt).trim().also { check(it.isNotEmpty()) { "Empty reply" } }
         }
     }
     val available get()=model.isFile

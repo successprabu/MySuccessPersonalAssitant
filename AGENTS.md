@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.3 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.3.1 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -78,9 +78,9 @@ Setup → User Guide uses UserGuide.kt and assets/user_guide.txt. Start each top
 
 Home shows the current mode, microphone, Hands-free and two shortcuts. Tools holds the full catalog, including Memory. Setup → Personalize Home edits the optional greeting name, shortcut IDs and inbox counts in private activity preferences. Reset removes only these four keys. Keep stable IDs and the fallback order in HomeProfile. Compile HomeChecks with HomeProfile or use Kotlin friend paths. Preserve the adaptive launcher and separate notification icon. Check launcher masks, large fonts and persistence on OPPO.
 
-## Offline model downloads (3.3)
+## Offline model downloads (3.3.1)
 
-Setup and On this phone use OnPhone.models and ModelDownload. Keep the public LiteRT Community revisions, sizes and SHA-256 pinned together. Only download on request. Pause on leaving the app. Keep partial files separate from installed models and legacy local.task. Verify bytes, bundle and CPU inference before activation. Test DownloadChecks with an optional folder containing both <repo>.task files. OPPO inference still needs a device check.
+Setup and On this phone use OnPhone.models and ModelDownload. Keep the public LiteRT Community revisions, sizes and SHA-256 pinned together. Only download on request. Pause on leaving the app. Keep partial files separate from installed models and legacy local.task. For pinned downloads check size and SHA-256, then test MediaPipe 0.10.35 CPU at 1280 tokens with a 512-token fallback. Preserve verified partial files after test failure. Only manual imports need ZIP entry inspection. The launcher and header use the supplied medal logo. Test DownloadChecks with an optional folder containing both <repo>.task files. OPPO inference still needs a device check.
 
 ## Product path
 
