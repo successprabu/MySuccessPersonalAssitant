@@ -31,6 +31,11 @@ class MainActivity : Activity() {
         dropPrompt()
         hands.stopped(reason)
     }
+    private val taskAgent by lazy {
+        TaskAgent(this,{ showPage(1); clear.isEnabled=true; privateAnswer(it) }) { prompt,run ->
+            askChoice(prompt,1,explicitYes=true) { run() }
+        }
+    }
     private val workflows by lazy {
         Workflows(this,{ status.text=it },{ phoneReady() }) { prompt,run ->
             askChoice(prompt,1,explicitYes=true) { run() }
@@ -653,6 +658,7 @@ class MainActivity : Activity() {
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList(), uncertain:Boolean=false) {
         if (mode==Mode.PHONE && !commands.isChecked) return
         if(phoneReady() && Workflows.progress()==null) {
+            if(taskAgent.handle(raw)) return
             if(Dialogue.clean(raw) in setOf("show my preferences","open personal learning","what have you learned")) return learningMenu()
             if(usualContact(raw)) return
             val previous=lastFact
@@ -934,6 +940,13 @@ class MainActivity : Activity() {
                 minHeight=dp(62)
             },LinearLayout.LayoutParams(0,-1,1f).apply { setMargins(dp(3),0,dp(3),0) })
         }
+        catalog.addView(action("Multi-step assistant") {
+            if(engine==null && confirmation==null && !localAI.busy) {
+                hands.reset()
+                stopReply()
+                taskAgent.compose()
+            }
+        },-1,-2)
         val keys=HomeProfile.tools.keys.toList()
         catalog.addView(label("All tools",22,primaryTextHex))
         keys.chunked(2).forEach { pair ->
@@ -1739,6 +1752,7 @@ class MainActivity : Activity() {
         stopReply()
         pendingStart = false
         if (engine != null) finishSession("Paused. Tap to speak again.")
+        taskAgent.pause()
         workflows.paused()
         goals.stop()
         localAI.lab.close()

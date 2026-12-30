@@ -12,6 +12,11 @@ Stop Hands-free. Open Home → Voice check → Calibrate Hey Success. Stay quiet
 In Voice, use Review speech to edit another interpretation before running it. Teach name saves an alias after review, for example “Messi Prabu means Mercy Prabhu”. Confidence appears only if Android supplies it.
 Try “WhatsApp la Mercy ku message anupu” or “WhatsApp la Mercy ku video call pannu”. Confirm the contact. Use Privacy for Tanglish and longer pauses. Mixed recognition needs compatible speech packs.
 
+# Multi-step assistant
+Open Tools → Multi-step assistant → Example. Edit the steps and time, tap Review, then Run all. In Phone commands with Commands enabled, you can also say “Check my missed calls, read important WhatsApp messages, prepare a summary of my emails and remind me to call Mercy at 8 PM”. Confirm only after checking each step. Say Cancel to stop before execution.
+Combine 2–8 supported English steps using commas or “then”. Other choices include Read SMS and Show pending tasks. For reminders use “in 10 minutes” or “at 8 PM”. An unspecified date means the next occurrence. Read the date carefully.
+The report uses captured alerts and up to three matching previews per source. Enable notification access and Inbox previews first. Missing access is reported separately. Allow reminder notifications to save reminders. Android may delay alerts. A callback reminder never places a call.
+
 # Personal learning
 
 In Setup, turn on Learn frequent contacts and tools. Open Personal learning · Review & manage → Enable app and routine learning. Both are optional. Only activity through PA is learned. Up to 60 choices are stored encrypted on the phone.
