@@ -11,8 +11,8 @@ android {
         applicationId = "com.mysuccessai.voice.preview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "3.7"
+        versionCode = 38
+        versionName = "3.8"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

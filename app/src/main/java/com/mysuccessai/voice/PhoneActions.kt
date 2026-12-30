@@ -221,7 +221,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
         val token = generation
         val alias=if (cmd.call) host.contactAlias(cmd.name) else null
         val lookup=alias ?: cmd.name
-        val followUp=direct && host.confirmFollowUpCall()
+        val followUp=cmd.call && host.confirmFollowUpCall()
         report("Searching contacts…")
         Thread {
             var approximate = false
@@ -258,9 +258,9 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
                     host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return@runOnUiThread
                 if (found == null) return@runOnUiThread report("Unable to read contacts.")
                 val matches=if(cmd.call) host.rankChoices(cmd.name,found) else found
-                if (matches.isEmpty()) return@runOnUiThread host.repeatContact()
+                if (matches.isEmpty()) return@runOnUiThread host.missingContact(cmd)
                 if (cmd.whatsapp!=null) return@runOnUiThread reviewWhatsApp(cmd.name,cmd.whatsapp,matches,token)
-                if ((approximate || followUp) && matches.size in 1..3 && host.askContact(matches) { chosen ->
+                if (cmd.call && (approximate || followUp || !direct) && matches.size in 1..3 && host.askContact(matches) { chosen ->
                     if (token == generation && !host.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
                         val (name,n) = matches[chosen]
                         host.rememberChoice(cmd.name,name)

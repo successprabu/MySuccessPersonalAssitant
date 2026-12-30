@@ -17,7 +17,7 @@ import android.widget.*
 class MainActivity : Activity() {
     private lateinit var hands: HandsFree
     fun phoneReady()=mode==Mode.PHONE && commands.isChecked
-    fun confirmFollowUpCall()=hands.extraTurn()
+    fun confirmFollowUpCall()=hands.extraTurn() || (WakeService.current?.extended==true && spoken.isChecked)
     fun contactAlias(name:String)=personal.aliases(name).singleOrNull()
     fun nameCorrection(heard:String,saved:String)=personal.suggest(heard,saved)
     fun remindReply(label:String,minutes:Long)=personal.remindReply(label,minutes)
@@ -101,6 +101,7 @@ class MainActivity : Activity() {
     }
 
     private fun clearChat() {
+        lastFact=null
         resetHeard()
         dropPrompt()
         stopReply()
@@ -300,33 +301,108 @@ class MainActivity : Activity() {
         answer(if (tamil) "பெயர் புரியவில்லை. முழுப் பெயரை மீண்டும் சொல்லுங்கள்." else "No clear match. Please repeat the full name with the call command.")
     }
 
+    // Only repeat public local facts, never replay commands or private notification contents.
+    private var lastFact:String?=null
+    private var factTime=0L
+    private fun cancelDialogue() {
+        lastFact=null
+        dropPrompt()
+        actions.reset()
+        hands.reset()
+        reply.visibility=View.GONE
+        status.text=if(tamil) "ரத்து செய்யப்பட்டது" else "Cancelled"
+    }
+
+    private fun requestName(kind:Command.WhatsApp?,turn:Int=0) {
+        val action=kind?.label ?: "Phone call"
+        val prompt=if(tamil) "$action. யாருக்கு? முழுப் பெயரைச் சொல்லுங்கள்." else "$action. Who do you mean? Say the full name."
+        if(turn>=3 || !askTurn(prompt) { words ->
+            val name=Dialogue.contact(words)
+            when {
+                Dialogue.cancel(words) -> cancelDialogue()
+                Dialogue.repeat(words) -> requestName(kind,turn+1)
+                name!=null -> actions.run(Command.Person(name,true,kind))
+                else -> cancelDialogue()
+            }
+        }) repeatContact()
+    }
+
+    fun missingContact(cmd:Command.Person) {
+        if(cmd.call && phoneReady()) requestName(cmd.whatsapp) else repeatContact()
+    }
+
+    private fun reviewPerson(prompt:String,rows:List<Pair<String,String>>,kind:Command.WhatsApp?,
+                             select:(Int)->Unit,turn:Int=0):Boolean {
+        if(turn>=4) { cancelDialogue(); return true }
+        fun again() {
+            if(!reviewPerson(prompt,rows,kind,select,turn+1)) cancelDialogue()
+        }
+        return askTurn(prompt) { words ->
+            val route=Dialogue.route(words)
+            val corrected=Dialogue.correction(words)
+            val choice=Dialogue.choice(words,rows.map { it.first })
+            when {
+                Dialogue.cancel(words) -> cancelDialogue()
+                Dialogue.repeat(words) -> again()
+                route!=null && rows.size==1 -> actions.run(Command.Person(rows.single().first,true,route.kind))
+                route!=null -> {
+                    val options=rows.mapIndexed { i,row -> "${i+1}. ${row.first}, ${row.second.takeLast(4)}" }.joinToString(". ")
+                    if(!askTurn("Which one? $options") { answer ->
+                        val index=Dialogue.choice(answer,rows.map { it.first })
+                        if(index==null || Dialogue.cancel(answer)) cancelDialogue()
+                        else actions.run(Command.Person(rows[index].first,true,route.kind))
+                    }) cancelDialogue()
+                }
+                corrected!=null -> actions.run(Command.Person(corrected,true,kind))
+                kind!=null && rows.size==1 && !IntentPlanner.approves(words) -> cancelDialogue()
+                choice!=null -> select(choice)
+                else -> cancelDialogue()
+            }
+        }
+    }
+
     fun askWhatsApp(kind:Command.WhatsApp,rows:List<Pair<String,String>>,choose:(Int)->Unit):Boolean {
         val options=rows.mapIndexed { i,(name,n) ->
             val digits=n.filter(Char::isDigit).takeLast(4).toList().joinToString(" ")
             (if(rows.size>1) "${i+1}. " else "")+"$name, $digits"
         }.joinToString(". ")
         val question=if(rows.size==1) "Say yes or no." else "Say the number or cancel."
-        return askChoice("${kind.label}. $options. $question",rows.size,rows.size==1,choose)
+        return reviewPerson("${kind.label}. $options. $question",rows,kind,choose)
     }
 
     fun askContact(rows: List<Pair<String,String>>, select: (Int) -> Unit): Boolean {
         val options = rows.mapIndexed { index, (name,n) ->
             val ending = n.filter(Char::isDigit).takeLast(4).toList().joinToString(" ")
-            if (rows.size == 1) name else "${index+1}. $name, $ending"
+            if (rows.size == 1) "$name, $ending" else "${index+1}. $name, $ending"
         }.joinToString(". ")
         val prompt = if (rows.size==1) {
             if (tamil) "$options அழைக்கவா? ஆம் அல்லது இல்லை." else "Did you mean $options? Say yes or no."
         } else if (tamil) "$options. எண்ணைச் சொல்லுங்கள்." else "$options. Say the number, or cancel."
-        return askChoice(prompt,rows.size,select=select)
+        return reviewPerson(prompt,rows,null,select)
     }
 
     fun chooseApp(labels:List<String>,launch:(Int)->Unit):Boolean {
         val prompt=if (labels.size==1) "Open ${labels.first()}? Say yes or no."
             else labels.mapIndexed { i,l -> "${i+1}. $l" }.joinToString(". ")+". Say the number or cancel."
-        return askChoice(prompt,labels.size,labels.size==1,launch)
+        return askTurn(prompt) { response ->
+            val chosen=Dialogue.choice(response,labels)
+            when {
+                Dialogue.cancel(response) -> cancelDialogue()
+                labels.size==1 && !IntentPlanner.approves(response) -> cancelDialogue()
+                chosen!=null -> launch(chosen)
+                else -> cancelDialogue()
+            }
+        }
     }
 
     private fun askChoice(prompt: String, count: Int, explicitYes: Boolean = false, select: (Int) -> Unit): Boolean {
+        return askTurn(prompt) { response ->
+            val i = if (explicitYes && !IntentPlanner.approves(response)) null else ContactMatch.selection(response,count)
+            if (i == null) status.text = "Action cancelled" else select(i)
+        }
+    }
+
+    private fun askTurn(prompt:String,onAnswer:(String)->Unit):Boolean {
         if (!hasWindowFocus() || !spoken.isChecked || !commands.isChecked || mode!=Mode.PHONE ||
             checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) return false
         val speaker = tts ?: return false
@@ -335,10 +411,8 @@ class MainActivity : Activity() {
         if (speaker.setVoice(voice)!=0) return false
         answer(prompt,false)
         val turn = ++promptId
-        confirmation = { response ->
-            val i = if (explicitYes && !IntentPlanner.approves(response)) null else ContactMatch.selection(response,count)
-            if (i == null) status.text = "Action cancelled" else select(i)
-        }
+        confirmation = onAnswer
+        status.text=if(tamil) "பதிலளிக்க மைக்கைத் தொடவும்" else "Tap the mic to interrupt and answer"
         hands.reset()
         val id = "contact-$turn"
         speaker.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
@@ -453,6 +527,24 @@ class MainActivity : Activity() {
 
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList(), uncertain:Boolean=false) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if(phoneReady() && Workflows.progress()==null) {
+            val previous=lastFact
+            lastFact=null
+            if(Dialogue.cancel(raw)) return cancelDialogue()
+            if(Dialogue.repeat(raw) && previous!=null && android.os.SystemClock.elapsedRealtime()-factTime in 0L..60000L)
+                return answer(previous)
+            Dialogue.missing(raw)?.let { return requestName(it.kind) }
+            val route=Dialogue.route(raw)
+            if(route!=null && Dialogue.clean(raw)!="whatsapp") return requestName(route.kind)
+            if(Dialogue.clean(raw) in setOf("open","open the","launch","open app")) {
+                if(askTurn(if(tamil) "எந்த செயலி?" else "Which app should I open?") { response ->
+                    val app=Dialogue.clean(response).removePrefix("open ")
+                    if(Dialogue.cancel(response) || !app.matches(Regex("""[\p{L}\p{M}0-9 .'-]{2,50}""")) ||
+                        Regex("""(?:^| )(?:and|then|call|send|cancel|not|never|don't)(?: |$)""").containsMatchIn(app)) cancelDialogue()
+                    else assistant.open(app,emptyList())
+                }) return
+            }
+        }
         if (phoneReady() && Workflows.progress()==null) WhatsAppCalls.parse(raw)?.let {
             actions.run(it,alternatives=alternatives)
             return
@@ -510,7 +602,11 @@ class MainActivity : Activity() {
                 }
                 else -> null
             }
-            if (local != null) return answer(local)
+            if (local != null) {
+                lastFact=local
+                factTime=android.os.SystemClock.elapsedRealtime()
+                return answer(local)
+            }
             val command = Commands.parse(phrase)
             if (command is Command.Hint && command.message.startsWith("Command not recognized") &&
                 prefs.getBoolean("intentAI",false) && IntentPlanner.eligible(text)) plan(text)
@@ -905,6 +1001,13 @@ class MainActivity : Activity() {
             setImageResource(R.drawable.mic)
             setOnClickListener {
                 when {
+                    engine==null && confirmation!=null && !confirming -> {
+                        // Interrupt the spoken question but retain its answer handler.
+                        promptId++
+                        stopReply()
+                        confirming=true
+                        hands.manual()
+                    }
                     engine == null -> { dropPrompt(); hands.manual() }
                     finishingSpeech -> finishSession("Cancelled")
                     else -> {
@@ -1329,7 +1432,8 @@ class MainActivity : Activity() {
                     if (finalText && hasWindowFocus() && !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked &&
                         !hands.intercept(transcript.text.toString(),decision==null)) {
                         if (decision==null) hands.commandHeard()
-                        if (decision != null) decision(transcript.text.toString())
+                        if(decision!=null && (clipped || Dialogue.clippedApproval(longest,heardThisTurn))) cancelDialogue()
+                        else if (decision != null) decision(transcript.text.toString())
                         else respond(transcript.text.toString(),names,result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                             .orEmpty().drop(1).take(7).mapNotNull { DeviceRules.appName(it) },
                             uncertain=result?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()?.let { it>=0f && it<0.65f }==true)
@@ -1460,6 +1564,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
+        lastFact=null
         dropPrompt()
         if (request != null) status.text = "Chat paused"
         stopReply()

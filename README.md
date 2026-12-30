@@ -1,10 +1,16 @@
 # MySuccess PA · Phase 25
 
-Android 8+ • Kotlin • SDK 35 • version 3.7 preview
+Android 8+ • Kotlin • SDK 35 • version 3.8 preview
 
 Install over the signed 3.4 preview. No new Android permissions.
 
 Morning, evening, weekly and inbox briefings skip empty categories. Home hides zero-count cards when connected. Open Inbox to reach all categories.
+
+## Phase 27 · Natural follow-ups (3.8)
+
+Enable Phone commands, Commands, Speak and an offline voice. Start Hands-free with Phone conversation for follow-ups. With the assistant open, say “Hey Success”, wait for Listening, say “Call”, then give a contact name. While reviewing a single match say “Yes, but make it a WhatsApp video call”. Confirm the revised contact and action separately. Test “No, I meant Alex”, “Repeat”, “The second one” and “Cancel”. Leave Direct calls off for testing. With Phone conversation active and Speak enabled, named SIM calls also request review.
+
+Say “Open” then “YouTube” at the app prompt. Ask the time, then “Say that again” within one minute. Only a short local fact can be repeated outside a question. Tap the mic to interrupt a spoken question. No simultaneous speech monitoring. Navigation away, timeout or locking ends a pending question. No general access to previous chats.
 
 ## Phase 26 · Voice recognition (3.7)
 
@@ -268,7 +274,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.7.apk
+    python3 tools/verify_release.py MySuccess-PA-3.8.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -308,7 +314,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.7.apk
+    python3 tools/verify_release.py MySuccess-PA-3.8.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -344,7 +350,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.7.apk
+    python3 tools/verify_release.py MySuccess-PA-3.8.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -369,7 +375,7 @@ Home shows the date and greeting. Optional counts cover captured new message and
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.7.apk
+    python3 tools/verify_release.py MySuccess-PA-3.8.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -411,7 +417,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.7.apk
+    python3 tools/verify_release.py MySuccess-PA-3.8.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -425,7 +431,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.7.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.8.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

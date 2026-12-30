@@ -3,6 +3,10 @@ Open Home and choose Phone commands. In Setup, turn on Commands. Turn on Speak i
 Tap the microphone and allow microphone access. Wait for Listening, then say “What time is it?” Check the words and answer on Voice.
 Prefer typing? Open Voice → Type / edit. Enter “Open Wi-Fi settings” and submit. Android opens Settings so you can make the change.
 
+# Natural follow-ups
+
+Turn on Phone commands, Commands and Speak. Choose Hands-free → Phone conversation. Use an offline speech voice. Say “Call” and wait for the question before giving a name. During contact review try “No, I meant Alex”, “Make it a WhatsApp video call”, “Message her instead”, “Repeat” or “Cancel”. Confirm the new action separately. Tap the microphone to interrupt a question. Say “Open”, then give the app name when asked.
+
 # Improve voice recognition
 Stop Hands-free. Open Home → Voice check → Calibrate Hey Success. Stay quiet for two seconds, then say “Hey Success” twice when prompted. Start Hands-free with Adaptive selected. Only a sensitivity value is saved. Use Test to check a phrase without running it.
 In Voice, use Review speech to edit another interpretation before running it. Teach name saves an alias after review, for example “Messi Prabu means Mercy Prabhu”. Confidence appears only if Android supplies it.
