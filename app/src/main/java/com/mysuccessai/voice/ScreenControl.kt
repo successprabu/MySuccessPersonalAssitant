@@ -22,7 +22,7 @@ class ScreenControl : AccessibilityService() {
         fun permits(ctx:Context,pkg:String)=pkg!=ctx.packageName && !excluded(pkg) && pkg in allowed(ctx)
         fun configure(host:Activity) {
             AlertDialog.Builder(host).setTitle("Optional in-app voice controls")
-                .setMessage("Android accessibility access allows this service to inspect visible screen content and operate controls. Choose ordinary media or messaging apps only. Leave banking and sensitive apps unchecked. During hands-free, a reviewed workflow or voice shortcut can scroll, tap supported navigation labels or enter a search in a selected app. Nearby voices may trigger actions. Screen contents stay on the phone. Uncheck all apps or disable Screen controls in Accessibility to stop.")
+                .setMessage("Android accessibility access allows this service to inspect visible screen content and operate controls. Choose ordinary media or messaging apps only. Leave banking and sensitive apps unchecked. During hands-free, a reviewed workflow or voice shortcut can scroll, tap supported navigation labels or enter a search in a selected app. After a confirmed WhatsApp chat request, one dictated draft can fill the matching empty chat box. You tap Send. Nearby voices may trigger actions. Screen contents stay on the phone. Uncheck all apps or disable Screen controls in Accessibility to stop.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Choose apps") { _,_ ->
                     val pm=host.packageManager
                     val entries=pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
@@ -60,6 +60,27 @@ class ScreenControl : AccessibilityService() {
         if (pkg !in allowed(this) || excluded(pkg)) return null
         return Target(pkg,root.windowId)
     }
+    // A confirmed contact is necessary even when the same WhatsApp window is reused.
+    fun draft(target:Target,name:String,text:String?=null):Boolean=runCatching {
+        if(target.pkg !in setOf("com.whatsapp","com.whatsapp.w4b") || this.target()!=target) return false
+        val root=rootInActiveWindow ?: return false
+        val prefix=target.pkg+":id/"
+        fun visible(id:String)=root.findAccessibilityNodeInfosByViewId(prefix+id).filter {
+            it.isVisibleToUser && it.packageName?.toString()==target.pkg && it.windowId==target.window
+        }.singleOrNull()
+        val title=visible("conversation_contact_name") ?: visible("conversation_contact") ?: return false
+        if(!ChatRules.sameTitle(name,title.text?.toString())) return false
+        val field=visible("entry") ?: return false
+        if(!field.isEditable || !field.isEnabled || field.isPassword ||
+            (!field.isShowingHintText && !field.text.isNullOrBlank())) return false
+        if(text==null) return true
+        if(this.target()!=target || !title.refresh() || !ChatRules.sameTitle(name,title.text?.toString()) ||
+            !field.refresh() || (!field.isShowingHintText && !field.text.isNullOrBlank())) return false
+        field.performAction(Node.ACTION_SET_TEXT,Bundle().apply {
+            putCharSequence(Node.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text)
+        })
+    }.getOrDefault(false)
+
     fun perform(target:Target,act:DeviceAction):Boolean = runCatching {
         if (this.target()!=target) return false
         val root=rootInActiveWindow ?: return false

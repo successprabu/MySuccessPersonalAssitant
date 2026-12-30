@@ -171,6 +171,19 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
             android.telephony.PhoneNumberUtils.formatNumberToE164(clean,region)
         val digits=international?.removePrefix("+")?.takeIf { it.matches(Regex("[1-9][0-9]{6,14}")) }
             ?: return report("Save $name with a country code, then try again.")
+        if(kind==Command.WhatsApp.CHAT) {
+            for(pkg in listOf("com.whatsapp","com.whatsapp.w4b")) {
+                val chat=Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/$digits")).setPackage(pkg)
+                if(runCatching { host.startActivity(chat) }.isSuccess) {
+                    val ready=WakeService.current?.prepareDraft(pkg,name)==true
+                    val hint=if(ready) "Wait for the tone, then dictate. Say Cancel to stop."
+                        else "Use the keyboard mic. For automatic dictation enable Hands-free and allow WhatsApp in Screen controls."
+                    android.widget.Toast.makeText(host,hint,android.widget.Toast.LENGTH_LONG).show()
+                    return
+                }
+            }
+            return report("Could not open WhatsApp.")
+        }
         Thread {
             val row=runCatching {
                 host.contentResolver.query(Data.CONTENT_URI,arrayOf(Data._ID),

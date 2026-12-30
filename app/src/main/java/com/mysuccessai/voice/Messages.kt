@@ -70,16 +70,64 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         val connection = if (CallListener.connected) "Connected" else "Access needed"
         choose("Messages  •  $connection\n$summary",listOf("All previews","WhatsApp","SMS","★ Important",
             "Read summary","Announce new messages  •  " + if (on) "On" else "Off",
-            "Notification access","Clear previews","Disable & clear previews")) { i ->
+            "Notification access","Clear previews","Disable & clear previews","WhatsApp auto-reply")) { i ->
             when(i) {
                 in 0..4 -> show(InboxView.values()[i])
                 5 -> { prefs.edit().putBoolean("announce",!on).apply(); show() }
                 6 -> access()
                 7 -> { MessageFeed.clear(); show() }
+                9 -> replySettings()
                 8 -> { prefs.edit().clear().apply(); MessageFeed.clear(); toast("Message previews disabled") }
             }
         }
     }
+    private fun replySettings() {
+        if(!unlocked()) return
+        if(!CallListener.connected) return access()
+        val rules=MessageFeed.away.active(android.os.SystemClock.elapsedRealtime())
+        val list=MessageFeed.rows(InboxView.WHATSAPP).filter { it.chatKey!=null && it.reply!=null }
+            .distinctBy { it.chatKey }
+        val entries=rules.map { "Turn off · "+it.chat.title }+
+            list.map { "Set reply · "+it.chatKey!!.title+"\n"+it.source+" • "+it.body.take(42) }
+        if(entries.isEmpty()) {
+            dialog("WhatsApp auto-reply").setMessage("Wait for a new message from the person or group. Keep its notification. WhatsApp must provide a conversation ID and Reply action.").display()
+            return
+        }
+        choose("WhatsApp · reply once",entries) { i ->
+            if(!unlocked()) return@choose
+            if(i<rules.size) {
+                MessageFeed.away.remove(rules[i].chat)
+                toast("Auto-reply off")
+                return@choose
+            }
+            val item=list[i-rules.size]
+            if(!valid(item)) return@choose
+            val chat=item.chatKey!!
+            val input=EditText(host).apply {
+                hint="Exact automatic reply"
+                isSaveEnabled=false
+                importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
+                imeOptions=android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                filters=arrayOf(android.text.InputFilter.LengthFilter(500))
+            }
+            dialog(chat.title).setView(input).setPositiveButton("Review") { _,_ ->
+                val body=input.text.toString().trim()
+                if(!valid(item)) return@setPositiveButton
+                if(body.isBlank() || MessageRules.sensitive(body)) {
+                    toast("Enter a reply without sensitive information.")
+                    return@setPositiveButton
+                }
+                dialog("Enable automatic reply?").setMessage("${item.source} · ${chat.title}\n\n$body\n\nSend this once without asking again on the next eligible message within one hour while unlocked. In a group everyone can see it. Clearing previews or stopping the app cancels this rule.")
+                    .setPositiveButton("Enable once") { _,_ ->
+                        if(valid(item) && prefs.getBoolean("enabled",false) && CallListener.connected) {
+                            val ok=MessageFeed.away.arm(AwayReplies.Rule(chat,body,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime()))
+                            toast(if(ok) "Auto-reply enabled for one hour" else "Could not enable. Maximum 12 chats.")
+                        }
+                    }.display()
+            }.display()
+        }
+    }
+
     private fun valid(item: Preview): Boolean {
         if (unlocked() && (if (item.source == "Gmail") MailStore.current(item) else MessageFeed.current(item))) return true
         toast("Preview changed or expired. Reopen Messages.")

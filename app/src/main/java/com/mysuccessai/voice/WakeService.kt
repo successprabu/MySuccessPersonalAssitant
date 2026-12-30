@@ -327,7 +327,7 @@ class WakeService : Service() {
         checkReleased()
     }
     fun resumeWake(delay: Long = 450) {
-        if (!running) return
+        if (drafting || !running) return
         wakeTicket++
         if(greetingId!=null) speaker?.stop()
         greetingId=null
@@ -399,6 +399,58 @@ class WakeService : Service() {
             } else handler.postDelayed({ awaitFocus(attempt+1) },200)
         }
         awaitFocus(0)
+    }
+
+    private var drafting=false
+    fun prepareDraft(pkg:String,name:String):Boolean {
+        val service=ScreenControl.active ?: return false
+        if(!running || drafting || !unlocked() || inCall() || !ScreenControl.permits(this,pkg)) return false
+        drafting=true
+        fun finish(message:String) {
+            if(!drafting) return
+            drafting=false
+            localControl.cancel()
+            if(running && unlocked()) android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show()
+            resumeWake()
+        }
+        val fallback="No draft inserted. Check the chat and use the keyboard microphone."
+        val deadline=SystemClock.elapsedRealtime()+8500
+        fun waitForChat() {
+            if(!drafting || !running) return
+            if(!unlocked() || inCall() || ScreenControl.active!==service || SystemClock.elapsedRealtime()>deadline)
+                return finish(fallback)
+            val target=service.target()
+            if(target==null || target.pkg!=pkg || !service.draft(target,name)) {
+                handler.postDelayed({ waitForChat() },250)
+                return
+            }
+            update("Preparing WhatsApp dictation")
+            val started=runCatching {
+                localControl.recognize(true,{
+                    if(!unlocked() || inCall() || !service.draft(target,name)) finish(fallback)
+                    else {
+                        update("Listening for a WhatsApp draft")
+                        android.widget.Toast.makeText(this,"Speak your message now",android.widget.Toast.LENGTH_SHORT).show()
+                        if(audio.ringerMode==AudioManager.RINGER_MODE_NORMAL &&
+                            notices.currentInterruptionFilter==NotificationManager.INTERRUPTION_FILTER_ALL)
+                            runCatching {
+                                val tone=ToneGenerator(AudioManager.STREAM_MUSIC,45)
+                                tone.startTone(ToneGenerator.TONE_PROP_BEEP,100)
+                                Handler(mainLooper).postDelayed({ tone.release() },350)
+                            }
+                    }
+                }) { words ->
+                    val text=ChatRules.draft(words)
+                    if(text==null) finish("Dictation cancelled or no words heard.")
+                    else if(drafting && running && unlocked() && !inCall() && ScreenControl.active===service &&
+                        service.draft(target,name,text)) finish("Draft ready. Review it and tap Send in WhatsApp.")
+                    else finish(fallback)
+                }
+            }.getOrDefault(false)
+            if(!started) finish(fallback)
+        }
+        pauseForCommand { handler.postDelayed({ waitForChat() },550) }
+        return true
     }
 
     private val localControl=LocalControl(this)
@@ -496,6 +548,7 @@ class WakeService : Service() {
     private fun fail(message: String) { failure=message; stopSelf() }
 
     override fun onDestroy() {
+        drafting=false
         running = false
         Workflows.cancelScreen()
         localControl.cancel()

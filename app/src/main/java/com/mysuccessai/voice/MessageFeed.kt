@@ -12,6 +12,7 @@ import android.speech.tts.TextToSpeech
 class Preview(val key: String, val source: String, val title: String, val body: String,
               val time: Long, val open: PendingIntent?, val reply: Notification.Action?,
               val address: String = "", val subject: String = "",val thread:String="") {
+    internal var chatKey:ChatKey?=null
     val important = MessageRules.important(body)
     var reviewed = false
     var dismissed = false
@@ -27,12 +28,14 @@ class Preview(val key: String, val source: String, val title: String, val body: 
 
 // Android dispatches notification callbacks and UI interactions on the main thread.
 object MessageFeed {
+    internal val away=AwayReplies()
     private val items = mutableMapOf<String, Preview>()
     private var voice: TextToSpeech? = null
     fun prefs(ctx: Context) = ctx.getSharedPreferences("messages",Context.MODE_PRIVATE)
     fun current(p: Preview) = items[p.key] === p
     fun remove(key: String) { items.remove(key) }
     fun clear() {
+        away.clear()
         items.clear()
         voice?.shutdown()
         voice = null
@@ -67,11 +70,31 @@ object MessageFeed {
                 (a.semanticActionCompat() || a.title?.toString()?.lowercase() in setOf("reply","பதிலளி","பதில்"))
         }
         val item = Preview(sbn.key,source,title.take(120),body.take(2000),sbn.postTime,n.contentIntent,action)
+        // Never authorize by display name alone. Missing sender metadata can be our own reply.
+        val conversation=extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)?.toString()?.trim()
+            .takeUnless { it.isNullOrEmpty() } ?: title
+        val shortcut=n.shortcutId
+        val sender=last?.getCharSequence("sender") ?: if(android.os.Build.VERSION.SDK_INT>=28)
+            (last?.getParcelable("sender_person") as? Person)?.name else null
+        if(source.startsWith("WhatsApp") && action!=null && !shortcut.isNullOrBlank() &&
+            !sender.isNullOrBlank() && conversation.length<=120 && !MessageRules.sensitive(conversation)) {
+            item.chatKey=ChatKey(sbn.packageName,android.os.UserHandle.getUserHandleForUid(sbn.uid).hashCode(),shortcut,conversation)
+        }
         val repeated = previous?.title == item.title && previous.body == item.body
         item.inherit(previous)
         if (repeated) item.reviewed = previous!!.reviewed
         items[item.key] = item
         if (items.size > 80) items.values.minByOrNull { it.time }?.let { remove(it.key) }
+        val chat=item.chatKey
+        if(!repeated && chat!=null && current(item) && CallListener.connected &&
+            !ctx.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
+            val response=away.take(chat,last?.getLong("time",0L) ?: 0L,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime())
+            if(response!=null) {
+                val sent=send(ctx,item,response)
+                android.widget.Toast.makeText(ctx,if(sent) "Auto-reply handed to WhatsApp" else "Auto-reply failed. Rule switched off.",android.widget.Toast.LENGTH_SHORT).show()
+                if(sent) return
+            }
+        }
         if (!repeated && settings.getBoolean("announce",false)) announce(ctx,item)
     }
 

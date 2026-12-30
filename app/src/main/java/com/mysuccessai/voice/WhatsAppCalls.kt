@@ -16,6 +16,15 @@ object WhatsAppCalls {
             .replaceFirst(Regex("^(?:hey success|ஹே சக்சஸ்|ஹே சக்ஸஸ்) "),""),"whatsapp")
             .replaceFirst(prefix,"").removeSuffix(" please")
         if(!s.contains("whatsapp")) return null
+        val chat=Regex("""(?:(?:open|launch|start|go to) )?whatsapp(?: and then| and| then)? (?:open |start )?(?:a )?chat (?:with )?(.+)""").matchEntire(s)
+            ?: Regex("""(?:open |start )?(?:a )?chat with (.+?) (?:on|in|via) whatsapp""").matchEntire(s)
+        if(chat!=null) {
+            val contact=chat.groupValues[1].trim()
+            if(invalid.containsMatchIn(contact) || contact=="with" ||
+                !contact.matches(Regex("""[\p{L}\p{M}][\p{L}\p{M}0-9 '-]{1,63}""")))
+                return Command.Hint("Say Open WhatsApp and chat with one contact.")
+            return Command.Person(contact,true,Command.WhatsApp.CHAT)
+        }
         val front=first.matchEntire(s) ?: last.matchEntire(s)
         val back=if(front==null) tamil.matchEntire(s) else null
         val name=(front?.groupValues?.get(2) ?: back?.groupValues?.get(1))?.trim()

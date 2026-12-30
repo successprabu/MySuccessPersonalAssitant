@@ -9,6 +9,7 @@ sealed class Command {
     data class Torch(val on: Boolean) : Command()
     data class Alarm(val hour: Int, val minute: Int) : Command()
     enum class WhatsApp(val label:String,val mime:String) {
+        CHAT("WhatsApp chat",""),
         AUDIO("WhatsApp audio call","vnd.android.cursor.item/vnd.com.whatsapp.voip.call"),
         VIDEO("WhatsApp video call","vnd.android.cursor.item/vnd.com.whatsapp.video.call")
     }
