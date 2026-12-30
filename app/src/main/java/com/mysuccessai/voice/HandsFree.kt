@@ -60,6 +60,10 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         }
         sensitivity.setSelection(host.getPreferences(Activity.MODE_PRIVATE)
             .getInt("wakeSensitivity",0).coerceIn(0,2))
+        val greeting=CheckBox(host).apply {
+            text="Answer Hey Success aloud before listening"
+            isChecked=host.getPreferences(Activity.MODE_PRIVATE).getBoolean("wakeGreeting",true)
+        }
         val guard = CheckBox(host).apply { text = "Stop at 15% battery unless charging"; isChecked = true }
         val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
         val chat = CheckBox(host).apply { text = "Phone and AI • listen for up to 3 follow-ups" }
@@ -72,6 +76,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         })
         box.addView(times)
         box.addView(sensitivity)
+        box.addView(greeting)
         box.addView(guard)
         box.addView(bt)
         box.addView(continuous)
@@ -84,7 +89,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
                 batteryGuard = guard.isChecked
                 headset = bt.isChecked
                 extended = continuous.isChecked
-                host.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean("extendedPhone",extended).putInt("wakeSensitivity",profile).apply()
+                host.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean("extendedPhone",extended).putInt("wakeSensitivity",profile).putBoolean("wakeGreeting",greeting.isChecked).apply()
                 follow = chat.isChecked
                 val permissions = mutableListOf(RECORD_AUDIO)
                 if (Build.VERSION.SDK_INT>=33) permissions.add(POST_NOTIFICATIONS)
@@ -182,8 +187,16 @@ class HandsFree(private val host: MainActivity, private val button: Button,
             },160)
         }
     }
-    fun intercept(text: String): Boolean {
-        if (service==null) return false
+    fun intercept(text: String,allowWake:Boolean): Boolean {
+        val s=service ?: return false
+        if(allowWake && ready() && WakeRules.greeting(text)) {
+            stamp++
+            handler.removeCallbacksAndMessages(null)
+            waiting=false
+            replyQueued=false
+            s.wakeAgain()
+            return true
+        }
         if (WakeRules.stop(text)) { stop(); return true }
         if (WakeRules.end(text)) { service?.endShortcuts(); reset(); status.text = "Waiting for Hey Success"; return true }
         return false

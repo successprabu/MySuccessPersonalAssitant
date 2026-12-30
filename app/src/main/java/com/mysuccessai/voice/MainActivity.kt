@@ -1263,7 +1263,7 @@ class MainActivity : Activity() {
                         return
                     }
                     if (finalText && hasWindowFocus() && !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked &&
-                        !hands.intercept(transcript.text.toString())) {
+                        !hands.intercept(transcript.text.toString(),decision==null)) {
                         if (decision==null) hands.commandHeard()
                         if (decision != null) decision(transcript.text.toString())
                         else respond(transcript.text.toString(),names,result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)

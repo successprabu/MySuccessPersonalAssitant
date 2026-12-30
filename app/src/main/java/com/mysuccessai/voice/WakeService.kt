@@ -31,9 +31,17 @@ class WakeService : Service() {
     private var voiceReady = false
     private var replyId=0L
     private var spokenId:String?=null
+    private var wakeTicket=0L
+    private var greetingId:String?=null
+    private var greet=true
     private fun replyFinished(id:String?) {
         handler.post {
-            if(running && id!=null && spokenId==id) resumeWake(300)
+            if(!running || id==null || spokenId!=id) return@post
+            if(greetingId==id) {
+                greetingId=null
+                spokenId=null
+                awaitCommand(wakeTicket)
+            } else resumeWake(300)
         }
     }
     private var headset = false
@@ -137,6 +145,7 @@ class WakeService : Service() {
         }
         if (running) return START_NOT_STICKY
         minutes = WakeRules.minutes(intent.getIntExtra("minutes",15))
+        greet=getSharedPreferences("MainActivity",MODE_PRIVATE).getBoolean("wakeGreeting",true)
         profile = intent.getIntExtra("profile",0)
         batteryGuard = intent.getBooleanExtra("guard",true)
         headset = intent.getBooleanExtra("headset",false)
@@ -297,6 +306,8 @@ class WakeService : Service() {
 
     // Yield the microphone before Android's speech service takes over.
     fun pauseForCommand(ready: () -> Unit) {
+        wakeTicket++
+        greetingId=null
         held = true
         if(spokenId!=null) {
             spokenId=null
@@ -317,24 +328,77 @@ class WakeService : Service() {
     }
     fun resumeWake(delay: Long = 450) {
         if (!running) return
+        wakeTicket++
+        if(greetingId!=null) speaker?.stop()
+        greetingId=null
         spokenId=null
         resumeAt = SystemClock.elapsedRealtime()+delay
         held = false
         synchronized(pauseLock) { pauseLock.notifyAll() }
     }
+    fun wakeAgain() {
+        if(!running || !unlocked() || inCall()) { resumeWake(); return }
+        held=true
+        openAndListen()
+    }
+
     private fun openAndListen() {
-        if (screen.get()?.wakeCommand()==true) return
-        if (screen.get()!=null || VoiceNavigation.active?.navigate(false)!=true) {
-            say("Unlock and tap the My Success notification.")
-            return
+        if(inCall()) { resumeWake(); return }
+        if(!unlocked()) { say("Unlock and tap the My Success notification."); return }
+        val ticket=++wakeTicket
+        update("Hey Success heard")
+        val maySound=audio.ringerMode==AudioManager.RINGER_MODE_NORMAL &&
+            notices.currentInterruptionFilter==NotificationManager.INTERRUPTION_FILTER_ALL
+        val t=speaker
+        if(greet && maySound && t!=null) {
+            val id="wake-${++replyId}"
+            val accepted=runCatching {
+                val tamil=CallStore(this).tamil
+                val voices=t.voices.orEmpty().filter { !it.isNetworkConnectionRequired }
+                val selected=voices.firstOrNull { tamil && it.locale.language=="ta" }
+                    ?: voices.firstOrNull { it.locale.language=="en" } ?: return@runCatching false
+                if(t.setVoice(selected)!=TextToSpeech.SUCCESS) return@runCatching false
+                val words=if(selected.locale.language=="ta") "சொல்லுங்கள்" else "Yes, I'm here."
+                spokenId=id
+                greetingId=id
+                t.speak(words,TextToSpeech.QUEUE_FLUSH,null,id)==TextToSpeech.SUCCESS
+            }.getOrDefault(false)
+            if(accepted) {
+                handler.postDelayed({
+                    if(running && ticket==wakeTicket && greetingId==id) {
+                        t.stop()
+                        replyFinished(id)
+                    }
+                },3500)
+                return
+            }
+            greetingId=null
+            spokenId=null
         }
-        fun awaitFocus(attempt: Int) {
-            if (!running || !held) return
-            if (screen.get()?.wakeCommand()==true) return
-            if (attempt>=14) say("Tap the My Success notification.")
-            else handler.postDelayed({ awaitFocus(attempt+1) },200)
+        if(greet && maySound) runCatching {
+            val tone=ToneGenerator(AudioManager.STREAM_MUSIC,40)
+            tone.startTone(ToneGenerator.TONE_PROP_ACK,120)
+            Handler(mainLooper).postDelayed({ tone.release() },350)
         }
-        handler.postDelayed({ awaitFocus(0) },250)
+        awaitCommand(ticket)
+    }
+
+    private fun awaitCommand(ticket:Long) {
+        if(!running || !held || ticket!=wakeTicket) return
+        if(!unlocked() || inCall()) { resumeWake(); return }
+        val opening=screen.get()==null && VoiceNavigation.active?.navigate(false)==true
+        fun awaitFocus(attempt:Int) {
+            if(!running || !held || ticket!=wakeTicket) return
+            if(!unlocked() || inCall()) { resumeWake(); return }
+            if(screen.get()?.wakeCommand()==true) return
+            if(screen.get()==null && ((attempt==0 && !opening) || attempt==12))
+                update("Tap to speak · enable Voice navigation for hands-free")
+            if(attempt>=30) {
+                if(screen.get()==null) say("Tap the My Success notification.")
+                else { update("Finish the current action and try again"); resumeWake() }
+            } else handler.postDelayed({ awaitFocus(attempt+1) },200)
+        }
+        awaitFocus(0)
     }
 
     private val localControl=LocalControl(this)
@@ -408,6 +472,9 @@ class WakeService : Service() {
     }
     private fun say(message: String) {
         update(message)
+        if(voiceReady && speaker?.voice?.locale?.language!="en") {
+            speaker?.voices?.firstOrNull { it.locale.language=="en" && !it.isNetworkConnectionRequired }?.let { speaker?.setVoice(it) }
+        }
         if (voiceReady && audio.ringerMode == AudioManager.RINGER_MODE_NORMAL &&
             notices.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL) {
             val id="safe-${++replyId}"

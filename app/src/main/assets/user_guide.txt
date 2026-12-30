@@ -10,6 +10,7 @@ Open Inbox for calls, messages, mail and calendar. Open Tools for your plans, sa
 In Setup → Personalize Home, enter a name, pick two different shortcuts and tap Save. Reset restores My day and Workflows without deleting tasks.
 
 # Start and stop hands-free
+On an unlocked phone, enable Answer Hey Success aloud. Say “Hey Success” and wait for the listening beep after the greeting. If the assistant stays in the background, tap its notification. Silent mode and Do Not Disturb suppress sounds.
 Choose Until stopped to remove the timer. Battery protection, closing the app from Recents or Android may end the session. Keep the phone unlocked for full commands and enable Voice navigation to reopen the assistant.
 For a quiet voice, select Sensitive in Hands-free. The app remembers this choice. Wait for Say Hey Success and check whether the phone or headset microphone is active.
 Unlock your phone. On Home, tap Hands-free, choose 15 minutes and start. Allow the requested permissions. Wait for “Say Hey Success”.

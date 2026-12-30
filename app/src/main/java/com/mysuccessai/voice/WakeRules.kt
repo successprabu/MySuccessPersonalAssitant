@@ -45,6 +45,8 @@ object WakeRules {
             else -> null
         }
     }
+    fun greeting(text:String)=text.lowercase().trim().trimEnd('.',',','!','?')
+        .replace(Regex("\\s+")," ") in setOf("hey success","ஹே சக்சஸ்","ஹே சக்ஸஸ்")
     fun stop(text: String) = NaturalLanguage.normalize(text) in setOf("stop listening","stop hands free","stop hands-free","கேட்பதை நிறுத்து")
     fun end(text: String) = NaturalLanguage.normalize(text) in setOf("end conversation","that's all","goodbye","போதும்")
     fun minutes(n: Int) = if (n in setOf(0,15,30,60)) n else 15
