@@ -6,7 +6,7 @@ import android.speech.RecognizerIntent
 
 object SpeechProfile {
     fun configure(intent:Intent,prefs:SharedPreferences,offline:Boolean) {
-        if (prefs.getBoolean("longPause",false)) {
+        if (prefs.getBoolean("longPause",true)) {
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,2800L)
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,2100L)
             intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,3000L)

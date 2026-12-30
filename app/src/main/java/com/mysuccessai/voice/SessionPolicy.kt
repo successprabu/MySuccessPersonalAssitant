@@ -67,3 +67,31 @@ class AudioPoll {
         return true
     }
 }
+
+// Measurements use the same 16 kHz mono PCM frames as the wake listener.
+object VoiceTuning {
+    fun rms(frame:ShortArray,n:Int):Int {
+        if(n !in 1..frame.size) return 0
+        var sum=0L
+        for(i in 0 until n) sum+=frame[i].toLong()*frame[i]
+        return kotlin.math.sqrt(sum.toDouble()/n).toInt()
+    }
+    fun calibrate(room:List<Int>,voice:List<Int>):Int? {
+        if(room.size<8 || voice.size<15) return null
+        val floor=room.sorted()[room.size/2]
+        val speech=voice.sortedDescending()[voice.size/5]
+        if(speech<45 || speech<floor*1.6 || speech>=30000) return null
+        return (floor+(speech-floor)*0.18).toInt().coerceIn(32,220)
+    }
+    fun alternatives(values:List<String>)=values.map { it.trim() }.filter { it.isNotEmpty() }
+        .distinctBy { it.lowercase(Locale.ROOT) }.take(5)
+    fun interrupted(partial:String,final:String):Boolean {
+        val p=NaturalLanguage.normalize(partial)
+        val f=NaturalLanguage.normalize(final)
+        if(p==f || f.isBlank()) return false
+        val negative=Regex("""(?:^| )(?:never|not|don't|dont|cancel|stop|vendam|வேண்டாம்|நிறுத்து)(?: |$)""")
+        if(negative.containsMatchIn(p) && !negative.containsMatchIn(f)) return true
+        return (f.startsWith("call ") || f.startsWith("dial ") || f.startsWith("whatsapp ") ||
+            f.startsWith("open whatsapp ")) && p.startsWith("$f ") && p.removePrefix("$f ") !in setOf("please","for me")
+    }
+}

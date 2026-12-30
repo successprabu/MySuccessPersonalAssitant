@@ -3,6 +3,11 @@ Open Home and choose Phone commands. In Setup, turn on Commands. Turn on Speak i
 Tap the microphone and allow microphone access. Wait for Listening, then say “What time is it?” Check the words and answer on Voice.
 Prefer typing? Open Voice → Type / edit. Enter “Open Wi-Fi settings” and submit. Android opens Settings so you can make the change.
 
+# Improve voice recognition
+Stop Hands-free. Open Home → Voice check → Calibrate Hey Success. Stay quiet for two seconds, then say “Hey Success” twice when prompted. Start Hands-free with Adaptive selected. Only a sensitivity value is saved. Use Test to check a phrase without running it.
+In Voice, use Review speech to edit another interpretation before running it. Teach name saves an alias after review, for example “Messi Prabu means Mercy Prabhu”. Confidence appears only if Android supplies it.
+Try “WhatsApp la Mercy ku message anupu” or “WhatsApp la Mercy ku video call pannu”. Confirm the contact. Use Privacy for Tanglish and longer pauses. Mixed recognition needs compatible speech packs.
+
 # Find your way around
 In Setup, enable Learn frequent contacts and tools to rank confirmed name matches and suggest a frequently opened tool on Home. Turn it off to erase this history.
 Home has the microphone, Hands-free and two shortcuts. Voice shows the conversation and lets you switch between English and Tamil.

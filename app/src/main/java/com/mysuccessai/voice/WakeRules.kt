@@ -56,8 +56,9 @@ object WakeRules {
 
 // Retain up to 400 ms in memory so a soft onset survives the energy gate.
 // The ring copies samples because AudioRecord reuses its input buffer.
-class SilenceGate(profile: Int = 0) {
-    private val threshold = SessionPolicy.energy(profile)
+class SilenceGate(private val profile: Int = 0, calibrated:Int=75) {
+    private val base=if(profile==3) calibrated.coerceIn(32,220) else SessionPolicy.energy(profile).toInt()
+    private var floor=base/2.0
     private var quiet = 0
     private val lead = ShortArray(6400)
     private var head = 0
@@ -66,9 +67,10 @@ class SilenceGate(profile: Int = 0) {
 
     fun feed(frame: ShortArray, count: Int, consume: (ShortArray,Int) -> Unit) {
         if (count !in 1..frame.size) return
-        var energy = 0L
-        for (i in 0 until count) energy += frame[i].toLong()*frame[i]
-        val voiced = energy >= count*threshold*threshold
+        val rms=VoiceTuning.rms(frame,count)
+        val threshold=if(profile==3) (floor*1.65).coerceIn(base*0.72,base*1.45) else base.toDouble()
+        val voiced=rms>=threshold
+        if(profile==3 && !voiced) floor=0.94*floor+0.06*rms
         if (!passing && !voiced) {
             var pos=0
             while(pos<count) {

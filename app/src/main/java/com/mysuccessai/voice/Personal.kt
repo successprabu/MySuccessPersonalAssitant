@@ -40,6 +40,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         else toast("Enable Personal reminders in Android notification settings.")
     }
     private var suggestion:Memory?=null
+    fun teachName() { edit(suggestion ?: Memory("",Kind.ALIAS)) }
     fun forgetSuggestion() { suggestion=null }
     fun suggest(heard:String,saved:String) {
         val value="$heard means $saved"

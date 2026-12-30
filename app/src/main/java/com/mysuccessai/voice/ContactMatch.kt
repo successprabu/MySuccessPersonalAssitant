@@ -37,6 +37,8 @@ object ContactMatch {
                     name == q -> 1.0
                     name.startsWith("$q ") -> .92
                     q.length < 4 -> 0.0
+                    // Short spoken first names can lose one consonant. Only suggest for review.
+                    ' ' !in q && p.length>=4 && similarity(p,phonetic.substringBefore(' '))>=.80 -> .82
                     else -> maxOf(similarity(q,name),similarity(p,phonetic)*.97)
                 }
             }

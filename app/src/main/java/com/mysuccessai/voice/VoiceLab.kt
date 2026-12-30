@@ -4,6 +4,7 @@ import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
 import android.os.*
+import android.media.*
 import android.speech.*
 import android.view.WindowManager
 import android.widget.*
@@ -12,7 +13,9 @@ import android.widget.*
 class VoiceLab(private val host:Activity) {
     private var recognizer:SpeechRecognizer?=null
     private val timer=Handler(Looper.getMainLooper())
+    @Volatile private var ticket=0
     private fun stop() {
+        ticket++
         timer.removeCallbacksAndMessages(null)
         recognizer?.destroy()
         recognizer=null
@@ -35,13 +38,60 @@ class VoiceLab(private val host:Activity) {
             setText(if(tamil) "மணி என்ன" else "Open Bluetooth settings")
         }
         val check=Button(host).apply { text="Check offline support"; isAllCaps=false }
-        val box=LinearLayout(host).apply { orientation=LinearLayout.VERTICAL; addView(langs); addView(phrase); addView(check); addView(info) }
-        val d=AlertDialog.Builder(host).setTitle("Offline voice check").setView(ScrollView(host).apply { addView(box) })
+        val tune=Button(host).apply { text="Calibrate Hey Success · 5 seconds"; isAllCaps=false }
+        val box=LinearLayout(host).apply { orientation=LinearLayout.VERTICAL; addView(tune); addView(langs); addView(phrase); addView(check); addView(info) }
+        val d=AlertDialog.Builder(host).setTitle("Voice check").setView(ScrollView(host).apply { addView(box) })
             .setPositiveButton("Test",null).setNeutralButton("Get pack",null).setNegativeButton("Close",null).create()
         d.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         d.setOnDismissListener { stop(); panel=null }
         panel=d
         d.show()
+        tune.setOnClickListener {
+            if(host.checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+                host.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO),193)
+                return@setOnClickListener
+            }
+            stop()
+            val id=ticket
+            val controls=listOf(tune,check,d.getButton(-1),d.getButton(-3))
+            controls.forEach { it.isEnabled=false }
+            tune.text="Stay quiet for two seconds…"
+            info.text="Then say Hey Success twice at your usual distance. Only a sensitivity number is saved."
+            Thread {
+                val result=runCatching {
+                    val format=AudioFormat.ENCODING_PCM_16BIT
+                    val channel=AudioFormat.CHANNEL_IN_MONO
+                    val min=AudioRecord.getMinBufferSize(16000,channel,format)
+                    check(min>0)
+                    val mic=AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,channel,format,maxOf(32000,min*2))
+                    try {
+                        mic.startRecording()
+                        val frame=ShortArray(1600)
+                        val samples=mutableListOf<Int>()
+                        repeat(50) { i ->
+                            check(ticket==id)
+                            if(i==20) timer.post { if(ticket==id) tune.text="Now say “Hey Success” twice" }
+                            val n=mic.read(frame,0,frame.size)
+                            check(n>0)
+                            samples.add(VoiceTuning.rms(frame,n))
+                        }
+                        check(mic.routedDevice?.type==AudioDeviceInfo.TYPE_BUILTIN_MIC)
+                        VoiceTuning.calibrate(samples.subList(4,20),samples.drop(20))
+                    } finally { mic.release() }
+                }.getOrNull()
+                timer.post {
+                    if(ticket==id && d.isShowing) {
+                        controls.forEach { it.isEnabled=true }
+                        tune.text="Calibrate again"
+                        if(result==null) info.text="Use the phone microphone. Try a quieter spot and speak after the prompt."
+                        else {
+                            host.getPreferences(Context.MODE_PRIVATE).edit().putInt("voiceFloor",result).putInt("wakeSensitivity",3).apply()
+                            info.text="Adaptive sensitivity saved. Close and start Hands-free to use it."
+                        }
+                    }
+                }
+            }.start()
+        }
         fun start(pack:Boolean,inspect:Boolean=false,shortTag:Boolean=false) {
             stop()
             if (Build.VERSION.SDK_INT<31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(host)) {
@@ -117,8 +167,9 @@ class VoiceLab(private val host:Activity) {
                     override fun onReadyForSpeech(p:Bundle?) { if (r===recognizer) info.text="Listening · say the test phrase" }
                     override fun onResults(p:Bundle?) {
                         if (r!==recognizer) return
-                        val heard=p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
-                        info.text="Heard · "+heard+"\n"+PrivateRules.compare(expected,heard)+"\nElapsed · "+(SystemClock.elapsedRealtime()-started)+" ms including speech"
+                        val options=VoiceTuning.alternatives(p?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty())
+                        val heard=options.firstOrNull().orEmpty()
+                        info.text="Heard · "+heard+"\n"+PrivateRules.compare(expected,heard)+"\nElapsed · "+(SystemClock.elapsedRealtime()-started)+" ms including speech"+options.drop(1).joinToString("") { "\nAlso heard · $it" }
                         stop()
                     }
                     override fun onError(code:Int) {
@@ -134,6 +185,8 @@ class VoiceLab(private val host:Activity) {
                     override fun onEndOfSpeech() {}
                     override fun onRmsChanged(value:Float) {}
                 })
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,5)
+                SpeechProfile.configure(intent,host.getPreferences(Context.MODE_PRIVATE),false)
                 r.startListening(intent)
                 timer.postDelayed({ stop(); info.text="Test timed out." },25000)
             }.onFailure { stop(); info.text="Speech service unavailable." }

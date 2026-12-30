@@ -16,6 +16,16 @@ object WhatsAppCalls {
             .replaceFirst(Regex("^(?:hey success|ஹே சக்சஸ்|ஹே சக்ஸஸ்) "),""),"whatsapp")
             .replaceFirst(prefix,"").removeSuffix(" please")
         if(!s.contains("whatsapp")) return null
+        val mixed=Regex("""whatsapp (?:la|ல|லே|இல்) (.+?)(?:க்கு| ku| க்கு)? (?:(video|audio|voice|வீடியோ|ஆடியோ) )?(call|கால்|message|மெசேஜ்|chat|சாட்) (pannu|pannunga|பண்ணு|பண்ணுங்க|anupu|anuppu|அனுப்பு|அனுப்புங்க)""").matchEntire(s)
+        if(mixed!=null) {
+            val (who,media,verb,end)=mixed.destructured
+            val calling=verb in setOf("call","கால்")
+            if(invalid.containsMatchIn(who) || Regex("""(?:^| )(?:vendam|venda|antha|don't|வேணாம்|வேண்டாம்|message|chat|கால்|மெசேஜ்)(?: |$)""").containsMatchIn(who)
+                || (!calling && media.isNotEmpty()) || (calling && end !in setOf("pannu","pannunga","பண்ணு","பண்ணுங்க")))
+                return Command.Hint("Say one WhatsApp contact and action.")
+            val action=if(!calling) "chat with" else if(media in setOf("video","வீடியோ")) "video call" else "call"
+            return parse("whatsapp $action $who")
+        }
         val chat=Regex("""(?:(?:open|launch|start|go to) )?whatsapp(?: and then| and| then)? (?:open |start )?(?:a )?chat (?:with )?(.+)""").matchEntire(s)
             ?: Regex("""(?:open |start )?(?:a )?chat with (.+?) (?:on|in|via) whatsapp""").matchEntire(s)
         if(chat!=null) {

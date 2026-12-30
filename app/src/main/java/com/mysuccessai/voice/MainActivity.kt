@@ -101,6 +101,7 @@ class MainActivity : Activity() {
     }
 
     private fun clearChat() {
+        resetHeard()
         dropPrompt()
         stopReply()
         assistant.clear()
@@ -167,7 +168,7 @@ class MainActivity : Activity() {
         val keys = arrayOf("expire", "offlineSpeech","mixed","longPause","longTurns")
         val dialog = android.app.AlertDialog.Builder(this)
             .setTitle("Privacy • " + mode.title)
-            .setMultiChoiceItems(options, BooleanArray(keys.size) { prefs.getBoolean(keys[it],false) }) { _,i,on ->
+            .setMultiChoiceItems(options, BooleanArray(keys.size) { prefs.getBoolean(keys[it],keys[it]=="longPause") }) { _,i,on ->
                 prefs.edit().putBoolean(keys[i],on).apply()
             }
             .setPositiveButton("Done",null)
@@ -178,14 +179,33 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun typeCommand() {
+    private var candidates=emptyList<String>()
+    private lateinit var heardButton:Button
+    private fun resetHeard() {
+        candidates=emptyList()
+        if(::heardButton.isInitialized) heardButton.visibility=View.GONE
+    }
+    private fun reviewHeard() {
+        if(engine!=null || candidates.isEmpty() || confirming) return
+        val lines=candidates
+        hands.reset()
+        stopReply()
+        editor=android.app.AlertDialog.Builder(this).setTitle("What I heard · tap to edit")
+            .setItems(lines.toTypedArray()) { _,i -> typeCommand(lines[i]) }
+            .setNeutralButton("Teach name") { _,_ -> personal.teachName() }
+            .setNegativeButton("Close",null).create().also {
+                it.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                it.show()
+            }
+    }
+    private fun typeCommand(initial:String=transcript.text.toString()) {
         if (engine != null || localAI.busy || getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
         hands.reset()
         stopReply()
         val field = EditText(this).apply {
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            setText(transcript.text)
+            setText(initial)
             setSelection(text.length)
         }
         editor = android.app.AlertDialog.Builder(this).setTitle(mode.title)
@@ -431,10 +451,10 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
-    private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
+    private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList(), uncertain:Boolean=false) {
         if (mode==Mode.PHONE && !commands.isChecked) return
         if (phoneReady() && Workflows.progress()==null) WhatsAppCalls.parse(raw)?.let {
-            actions.run(it)
+            actions.run(it,alternatives=alternatives)
             return
         }
         if (phoneReady() && workflows.handle(raw)) return
@@ -497,7 +517,7 @@ class MainActivity : Activity() {
             else if (command is Command.Hint && command.message.startsWith("Command not recognized")) {
                 status.text="I didn’t understand. Please repeat the whole command."
                 hands.retryOnce()
-            } else actions.run(command,allowDirect = text==raw, alternatives = alternatives)
+            } else actions.run(command,allowDirect = !uncertain && text==raw, alternatives = alternatives)
             return
         }
         runChat(text,chat.payload(model,text,tamil),false)
@@ -597,7 +617,7 @@ class MainActivity : Activity() {
         move(directSwitch,preferences)
         preferences.addView(action("Screen controls • Choose apps") { ScreenControl.configure(this) },-1,-2)
         preferences.addView(label("Enable Screen controls in Accessibility. Say “Hey Success list controls” in a selected app. Say “Hey Success control”, wait for the beep and say “tap Search”.",14,muted),-1,-2)
-        preferences.addView(action("Offline voice check & packs") { openVoiceLab() },-1,-2)
+        preferences.addView(action("Voice check · Calibrate & get packs") { openVoiceLab() },-1,-2)
         preferences.addView(action("Android speech settings") {
             runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
                 .onFailure { status.text="Open speech settings on your phone." }
@@ -826,7 +846,9 @@ class MainActivity : Activity() {
             }
             tabs.forEachIndexed { i,b ->
                 b.isSelected=i==page
-                b.background=shape(if (i==page) "#403323" else "#10182E",14)
+                b.background=shape(if (i==page) "#3C3227" else "#10182E",14).apply {
+                    if(i==page) setStroke(dp(1),0x80E8BC70.toInt())
+                }
                 val tint=Color.parseColor(if (i==page) mint else muted)
                 b.setTextColor(tint)
                 b.compoundDrawableTintList=android.content.res.ColorStateList.valueOf(tint)
@@ -895,13 +917,20 @@ class MainActivity : Activity() {
         stage.addView(mic, FrameLayout.LayoutParams(dp(94),dp(94),Gravity.CENTER))
         root.addView(stage,-1,dp(150))
         status = label("",17,"#FFFFFF").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        root.addView(status)
+        status.background=shape("#172640",20)
+        status.setPadding(dp(14),dp(10),dp(14),dp(10))
+        status.textSize=15f
+        root.addView(status,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
         val wakeButton = action("Hands-free  •  Hey Success") { hands.options() }
         hands = HandsFree(this,wakeButton,status,
             { engine!=null || request!=null || localAI.busy }, { tts?.isSpeaking==true },
             { spoken.isChecked && (mode!=Mode.PHONE || commands.isChecked) }, { requestSpeech() },
             { stopReply(); if (engine!=null) finishSession("Hands-free off") })
-        root.addView(wakeButton,-1,-2)
+        val voiceBar=LinearLayout(this).apply {
+            addView(wakeButton,LinearLayout.LayoutParams(0,-2,1.6f))
+            addView(action("Voice check") { openVoiceLab() },LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8) })
+        }
+        root.addView(voiceBar,-1,-2)
         settings = action("Open app settings") {
             startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
         }
@@ -974,23 +1003,43 @@ class MainActivity : Activity() {
         },LinearLayout.LayoutParams(0,-2,1f))
         root.addView(personalTools,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
         val panel = column().apply {
-            background = shape(card)
-            setPadding(dp(18),dp(12),dp(18),dp(12))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF1F3053.toInt(),0xFF121D37.toInt())).apply {
+                cornerRadius=dp(22).toFloat()
+                setStroke(dp(1),0x476A87B9)
+            }
+            setPadding(dp(16),dp(10),dp(16),dp(12))
         }
-        panel.addView(label("CONVERSATION",12,muted).apply { letterSpacing = 0.14f })
+        panel.addView(label("CONVERSATION",11,mint).apply {
+            letterSpacing=.16f
+            gravity=Gravity.START
+        },-1,-2)
         transcript = label("",18,"#FFFFFF").apply {
+            gravity=Gravity.START
             minHeight = dp(36)
             setHintTextColor(Color.parseColor(muted))
         }
         panel.addView(transcript,-1,-2)
-        reply = label("",18,mint).apply { visibility = View.GONE }
+        heardButton=action("Review speech") { reviewHeard() }.apply {
+            visibility=View.GONE
+            textSize=14f
+            gravity=Gravity.START or Gravity.CENTER_VERTICAL
+            setPadding(dp(12),0,dp(12),0)
+        }
+        panel.addView(heardButton,-1,-2)
+        reply = label("",17,"#FCE9BF").apply {
+            visibility = View.GONE
+            gravity=Gravity.START
+            background=shape("#263451",14)
+            setPadding(dp(14),dp(12),dp(14),dp(12))
+        }
         panel.addView(reply,-1,-2)
         clear = action("Clear") { actions.reset(); clearChat(); status.text = "Tap the mic to speak" }
         panel.addView(LinearLayout(this).apply {
             addView(action("Type / edit") { typeCommand() },LinearLayout.LayoutParams(0,-2,1f))
-            addView(clear,LinearLayout.LayoutParams(0,-2,1f))
+            addView(clear,LinearLayout.LayoutParams(0,-2,1f).apply { marginStart=dp(8) })
         },-1,-2)
-        root.addView(panel,root.indexOfChild(wakeButton)+1,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
+        root.addView(panel,root.indexOfChild(voiceBar)+1,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(14) })
         root.addView(action("Voice navigation  •  Setup") {
             android.app.AlertDialog.Builder(this).setTitle("Control navigation by voice")
                 .setMessage("Optional Android accessibility access lets MySuccess PA go Home or reopen the assistant while hands-free is running and your phone is unlocked. It does not read the screen or tap controls. Nearby voices can trigger navigation.\n\nEnable MySuccess PA • Voice navigation, return here and start Hands-free. Say “Hey Success open assistant” or “Hey Success close app” in one phrase. Home leaves the current app running. Disable access in the same settings.")
@@ -1045,7 +1094,7 @@ class MainActivity : Activity() {
         root.addView(label("Direct calls require one exact contact and one number.",14,muted))
         root.addView(label("Your speech service may process audio online. This app saves no recordings or transcripts.",13,muted))
         choose(tamil)
-        dashboard(shell,scroll,root,tools,personalTools,panel,toggles,wakeButton)
+        dashboard(shell,scroll,root,tools,personalTools,panel,toggles,voiceBar)
     }
 
     private fun choose(value: Boolean) {
@@ -1217,7 +1266,9 @@ class MainActivity : Activity() {
             english.isEnabled = false
             tamilButton.isEnabled = false
             clear.isEnabled = false
+            if(!confirming) resetHeard()
             var heardThisTurn=""
+            var longest=""
             status.text = "Starting microphone…"
             mic.background = shape("#FFB885",100)
             mic.contentDescription = "Stop listening"
@@ -1238,27 +1289,40 @@ class MainActivity : Activity() {
                     }
                     return line.isNotEmpty()
                 }
-                override fun onPartialResults(result: Bundle?) { if (engine === session) show(result) }
+                override fun onPartialResults(result: Bundle?) { if (engine === session && show(result) && heardThisTurn.length>longest.length) longest=heardThisTurn }
                 override fun onResults(result: Bundle?) {
                     if (engine !== session) return
                     val decision = if (confirming) confirmation else null
                     val partial=heardThisTurn
                     val finalText = show(result)
-                    val lostWhatsApp=WhatsAppCalls.mentions(partial) && !WhatsAppCalls.mentions(heardThisTurn) &&
+                    val lostWhatsApp=(WhatsAppCalls.mentions(partial) || WhatsAppCalls.mentions(longest)) && !WhatsAppCalls.mentions(heardThisTurn) &&
                         (Commands.parse(NaturalLanguage.normalize(heardThisTurn)) as? Command.Person)?.call==true
-                    val clipped=lostWhatsApp || ConversationRules.clippedCall(PrivateRules.mixed(partial),PrivateRules.mixed(transcript.text.toString()))
+                    val clipped=lostWhatsApp || VoiceTuning.interrupted(longest,heardThisTurn) ||
+                        VoiceTuning.interrupted(partial,heardThisTurn) || ConversationRules.clippedCall(PrivateRules.mixed(partial),PrivateRules.mixed(transcript.text.toString()))
                     localAI.sample(started,finalText && !clipped)
                     if (finalText && decision==null && phoneReady()) {
                         val other=result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(7)
                         transcript.text=ConversationRules.recover(transcript.text.toString(),other)
                     }
-                    val names = result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(7).mapNotNull {
-                        (Commands.parse(NaturalLanguage.normalize(it)) as? Command.Person)?.takeIf { person -> person.call }?.name
+                    val results=result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
+                    if(decision==null && phoneReady()) {
+                        candidates=VoiceTuning.alternatives(results+listOf(longest))
+                        if(candidates.isNotEmpty()) {
+                            val score=result?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
+                            val confidence=if(score!=null && score in 0f..1f) "  ·  "+(score*100).toInt()+"%" else ""
+                            heardButton.text="Review speech"+confidence+"  ›"
+                            heardButton.visibility=View.VISIBLE
+                        }
+                    }
+                    fun person(line:String)=(WhatsAppCalls.parse(line) ?: Commands.parse(NaturalLanguage.normalize(line))) as? Command.Person
+                    val main=person(heardThisTurn)
+                    val names = results.drop(1).take(7).mapNotNull {
+                        person(it)?.takeIf { alt -> alt.call && main?.call==true && main.whatsapp==alt.whatsapp }?.name
                     }
                     finishSession(if (finalText) "Tap to speak again" else "No final result. Try again.")
                     if (decision==null && phoneReady() && (!finalText ||
                         clipped || ConversationRules.clippedCall(partial,transcript.text.toString()))) {
-                        status.text="Please repeat the whole command."
+                        status.text=if(candidates.isEmpty()) "Please repeat after the tone." else "I missed part of that. Repeat or tap Review speech."
                         hands.retryOnce()
                         return
                     }
@@ -1267,7 +1331,8 @@ class MainActivity : Activity() {
                         if (decision==null) hands.commandHeard()
                         if (decision != null) decision(transcript.text.toString())
                         else respond(transcript.text.toString(),names,result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            .orEmpty().drop(1).take(7).mapNotNull { DeviceRules.appName(it) })
+                            .orEmpty().drop(1).take(7).mapNotNull { DeviceRules.appName(it) },
+                            uncertain=result?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()?.let { it>=0f && it<0.65f }==true)
                     }
                 }
                 override fun onError(code: Int) {
@@ -1311,7 +1376,7 @@ class MainActivity : Activity() {
                 if (!confirming && phoneReady()) SpeechProfile.configure(this,prefs,offline && attempt==0)
                 if (attempt==0 && android.os.Build.VERSION.SDK_INT>=33 && offline && mode==Mode.PHONE && commands.isChecked && !confirming) {
                     val phrases=if (checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED)
-                        choices()?.frequent().orEmpty().flatMap { listOf("call $it","WhatsApp call $it","WhatsApp video call $it") } + hints
+                        choices()?.frequent().orEmpty().flatMap { listOf("call $it","WhatsApp call $it","WhatsApp video call $it","Open WhatsApp and chat with $it","$it ku call pannu") } + hints
                     else hints.filter { it.startsWith("open ") }
                     putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(listOf("Open Bluetooth settings","Open Wi-Fi settings","Inbox briefing","Read the first one","Ask my files","Ask offline","Plan my day","என் நாள்","வாட்ஸ்அப் ஓபன் பண்ணு")+phrases))
                 }

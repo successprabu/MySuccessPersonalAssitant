@@ -262,10 +262,11 @@ class WakeService : Service() {
         try {
             if (headset) audio.getDevices(AudioManager.GET_DEVICES_INPUTS).firstOrNull {
                 it.type==AudioDeviceInfo.TYPE_BLUETOOTH_SCO || it.type==AudioDeviceInfo.TYPE_BLE_HEADSET
-            }?.let { mic.setPreferredDevice(it) }
+            }?.let { runCatching { mic.setPreferredDevice(it) } }
             mic.startRecording()
             check(mic.recordingState==AudioRecord.RECORDSTATE_RECORDING)
-            val gate = SilenceGate(profile)
+            val tuned=getSharedPreferences("MainActivity",0).getInt("voiceFloor",75)
+            var gate = SilenceGate(profile,tuned)
             val polls = AudioPoll()
             val frame = ShortArray(1600)
             var lastRoute = -1
@@ -276,6 +277,8 @@ class WakeService : Service() {
                 val now = SystemClock.elapsedRealtime()
                 val type = if (polls.route(now)) mic.routedDevice?.type ?: 0 else lastRoute
                 if (lastRoute!=type) {
+                    if(lastRoute!=-1) recognizer.reset()
+                    gate=SilenceGate(profile,if(type==AudioDeviceInfo.TYPE_BUILTIN_MIC) tuned else 75)
                     lastRoute = type
                     val label = when(type) {
                         AudioDeviceInfo.TYPE_BLUETOOTH_SCO,AudioDeviceInfo.TYPE_BLE_HEADSET -> "Bluetooth mic"

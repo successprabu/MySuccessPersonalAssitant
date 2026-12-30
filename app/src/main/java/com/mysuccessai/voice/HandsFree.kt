@@ -56,23 +56,26 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         }
         val sensitivity = Spinner(host).apply {
             adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,
-                listOf("Balanced • standard mic","Sensitive • quiet voice","Lower sensitivity • noisy room"))
+                listOf("Balanced • standard mic","Sensitive • quiet voice","Lower sensitivity • noisy room","Adaptive • Voice check calibration"))
         }
         sensitivity.setSelection(host.getPreferences(Activity.MODE_PRIVATE)
-            .getInt("wakeSensitivity",0).coerceIn(0,2))
+            .getInt("wakeSensitivity",0).coerceIn(0,3))
         val greeting=CheckBox(host).apply {
             text="Answer Hey Success aloud before listening"
             isChecked=host.getPreferences(Activity.MODE_PRIVATE).getBoolean("wakeGreeting",true)
         }
         val guard = CheckBox(host).apply { text = "Stop at 15% battery unless charging"; isChecked = true }
-        val bt = CheckBox(host).apply { text = "Prefer a Bluetooth headset" }
+        val bt = CheckBox(host).apply {
+            text = "Prefer a Bluetooth headset"
+            isChecked=host.getPreferences(Activity.MODE_PRIVATE).getBoolean("preferHeadset",false)
+        }
         val chat = CheckBox(host).apply { text = "Phone and AI • listen for up to 3 follow-ups" }
         val continuous=CheckBox(host).apply {
             isChecked=host.getPreferences(Activity.MODE_PRIVATE).getBoolean("extendedPhone",false)
             text="Phone conversation • up to 8 follow-ups (16 with extended turns in Privacy). For 15 seconds after commands, navigation and media shortcuts also work without Hey Success. Nearby speech can trigger actions."
         }
         box.addView(TextView(host).apply {
-            text = "The microphone stays on during this session. Wake detection runs locally. Say “Hey Success” and wait for Listening before speaking. Android speech recognition may use the network. In AI modes, speech after a wake or follow-up goes to the selected model. Nearby voices can trigger commands, including enabled direct calls.\n\nWith Voice navigation enabled and the screen unlocked, try “Hey Success open assistant”, “Hey Success close app” or “Hey Success go back”. Screen controls in selected apps can respond to nearby speech. Say “Hey Success scroll down” or “Hey Success control” and wait for the beep.\n\nWith the screen off or another app open, use one phrase: “Hey Success battery level”, “Hey Success what time is it”, or “Hey Success stop listening”.\n\nUse Stop in the notification to end early. Continuous use consumes battery."
+            text="Say “Hey Success”, then wait for the tone. Wake detection stays on this phone. Listening uses battery. Stop from the notification."
         })
         box.addView(times)
         box.addView(sensitivity)
@@ -80,6 +83,9 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         box.addView(guard)
         box.addView(bt)
         box.addView(continuous)
+        box.addView(TextView(host).apply {
+            text="\nNearby voices may trigger actions, including direct calls. Android speech may use the network. AI modes send commands to your selected model. For background voice controls, say “Hey Success battery level” in one phrase."
+        })
         box.addView(chat)
         AlertDialog.Builder(host).setTitle("Hands-free session")
             .setView(ScrollView(host).apply { addView(box) })
@@ -89,7 +95,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
                 batteryGuard = guard.isChecked
                 headset = bt.isChecked
                 extended = continuous.isChecked
-                host.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean("extendedPhone",extended).putInt("wakeSensitivity",profile).putBoolean("wakeGreeting",greeting.isChecked).apply()
+                host.getPreferences(Activity.MODE_PRIVATE).edit().putBoolean("extendedPhone",extended).putInt("wakeSensitivity",profile).putBoolean("preferHeadset",headset).putBoolean("wakeGreeting",greeting.isChecked).apply()
                 follow = chat.isChecked
                 val permissions = mutableListOf(RECORD_AUDIO)
                 if (Build.VERSION.SDK_INT>=33) permissions.add(POST_NOTIFICATIONS)

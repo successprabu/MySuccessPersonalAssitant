@@ -10,22 +10,25 @@ class VoiceStage(ctx: Context) : FrameLayout(ctx) {
     private val density = resources.displayMetrics.density
     private var glow: Shader? = null
     private var level = 0f
+    private var ring:Shader?=null
     init { setWillNotDraw(false) }
     fun volume(db: Float) {
         level = (db / 10f).coerceIn(0f,1f)
         postInvalidateOnAnimation()
     }
     override fun onSizeChanged(w: Int,h: Int,oldW: Int,oldH: Int) {
+        ring=SweepGradient(w/2f,h/2f,intArrayOf(0xFFFADE9F.toInt(),0xFFAD7832.toInt(),0xFFFFEAC1.toInt(),0xFFFADE9F.toInt()),null)
         glow = RadialGradient(w/2f,h/2f,max(1f,h/2f),
-            intArrayOf(0xCCAF8039.toInt(),0x80876839.toInt(),0x002E68FC),
+            intArrayOf(0xC08D681F.toInt(),0x804563AC.toInt(),0x00122245),
             floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
     }
     override fun onDraw(c: Canvas) {
         val x = width/2f
         val y = height/2f
         val phase = android.os.SystemClock.uptimeMillis()/950f
-        val breath = 1.8f*sin(phase)
-        if (isShown() && windowVisibility==VISIBLE) postInvalidateDelayed(if (level>0) 48L else 100L)
+        val animate=android.animation.ValueAnimator.areAnimatorsEnabled()
+        val breath = if(animate) 1.8f*sin(phase) else 0f
+        if (animate && isShown() && windowVisibility==VISIBLE) postInvalidateDelayed(if (level>0) 48L else 100L)
         pen.style = Paint.Style.FILL
         pen.shader = glow
         c.drawCircle(x,y,y,pen)
@@ -37,12 +40,12 @@ class VoiceStage(ctx: Context) : FrameLayout(ctx) {
         pen.color = 0x657E94FF
         c.drawCircle(x,y,(62-breath+level*9)*density,pen)
         pen.strokeWidth = 3*density
-        pen.shader = SweepGradient(x,y,intArrayOf(0xFFFFDA89.toInt(),0xFFBD893E.toInt(),0xFFFFDA89.toInt()),null)
+        pen.shader = ring
         val r=(56+breath)*density
         c.drawArc(x-r,y-r,x+r,y+r,phase*36f,102f,false,pen)
         c.drawArc(x-r,y-r,x+r,y+r,phase*36f+180f,102f,false,pen)
         pen.shader=null
-        for (side in listOf(-1,1)) for (i in 0..12) {
+        for (side in -1..1 step 2) for (i in 0..12) {
             val pos = x+side*(76+i*6)*density
             val half = (2+abs(sin(i*1.18f+level*4+phase))*(13-i)*(1+level*2))*density
             pen.color = if (side < 0) 0xFFFFD688.toInt() else 0xFFF2C67D.toInt()

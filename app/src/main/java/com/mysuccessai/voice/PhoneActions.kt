@@ -151,6 +151,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
                 host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
             val (name,n)=rows[i]
             host.rememberChoice(heard,name)
+            if (!heard.equals(name,true)) host.nameCorrection(heard,name)
             whatsapp(kind,name,n,token)
         }
         if(rows.size<=3 && host.askWhatsApp(kind,rows,::choose)) return
