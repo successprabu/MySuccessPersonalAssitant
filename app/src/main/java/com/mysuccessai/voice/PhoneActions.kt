@@ -96,12 +96,13 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
             Command.Target.CONTACTS -> Intent(Intent.ACTION_VIEW, android.provider.ContactsContract.Contacts.CONTENT_URI)
         }
         if (intent == null) report("App not installed or disabled.")
-        else launch(intent, "Opened " + target.name.lowercase(Locale.ROOT))
+        else launch(intent, "Opened " + target.name.lowercase(Locale.ROOT),true)
     }
 
-    private fun launch(intent: Intent, message: String) {
+    private fun launch(intent: Intent, message: String,remember:Boolean=false) {
         try {
             host.startActivity(intent)
+            if(remember) intent.component?.packageName?.let { host.rememberApp(it) }
             report(message)
         } catch (_: ActivityNotFoundException) {
             report("No compatible app installed.")
@@ -118,7 +119,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
         launch(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel",n,null)), "Review the number in Phone before calling.")
     }
 
-    private fun countdown(name: String, n: String, token: Int) {
+    private fun countdown(name: String, n: String, token: Int,learnExact:Boolean=false) {
         if (host.checkSelfPermission(CALL_PHONE) != PackageManager.PERMISSION_GRANTED) return dial(n)
         val dialog = AlertDialog.Builder(host)
             .setTitle("Calling $name")
@@ -141,6 +142,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
             // Leave account selection to Android and the user's calling SIM preference.
             runCatching { host.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel",n,null))) }
                 .onFailure { dial(n) }
+                .onSuccess { if(learnExact) host.rememberChoice(name,name) }
         },3000)
     }
 
@@ -150,7 +152,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
             if(token!=generation || host.isDestroyed || host.isFinishing ||
                 host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
             val (name,n)=rows[i]
-            host.rememberChoice(heard,name)
+            host.rememberChoice(heard,name,kind.label)
             if (!heard.equals(name,true)) host.nameCorrection(heard,name)
             whatsapp(kind,name,n,token)
         }
@@ -270,7 +272,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
                     }
                 }) return@runOnUiThread
                 if (!approximate && !followUp && direct) DirectCalls.destination(cmd,matches)?.let {
-                    countdown(matches.single().first,it,token)
+                    countdown(matches.single().first,it,token,learnExact=true)
                     return@runOnUiThread
                 }
                 report("Found ${matches.size} phone numbers (up to 20)")

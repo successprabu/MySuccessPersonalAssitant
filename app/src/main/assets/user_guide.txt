@@ -12,6 +12,14 @@ Stop Hands-free. Open Home → Voice check → Calibrate Hey Success. Stay quiet
 In Voice, use Review speech to edit another interpretation before running it. Teach name saves an alias after review, for example “Messi Prabu means Mercy Prabhu”. Confidence appears only if Android supplies it.
 Try “WhatsApp la Mercy ku message anupu” or “WhatsApp la Mercy ku video call pannu”. Confirm the contact. Use Privacy for Tanglish and longer pauses. Mixed recognition needs compatible speech packs.
 
+# Personal learning
+
+In Setup, turn on Learn frequent contacts and tools. Open Personal learning · Review & manage → Enable app and routine learning. Both are optional. Only activity through PA is learned. Up to 60 choices are stored encrypted on the phone.
+
+Say “Remember that Mercy Prabhu is my wife” and review the name before saving. Try “Who is my wife?” or “Show my relationships”. Say “Open personal learning” to see frequent contacts, review pronunciation corrections, forget one entry or clear learned history. Saved aliases and reminders are managed separately under Tools → Memory.
+
+After selecting the same method for a contact at least twice, try “Contact Mercy Prabhu as usual”. A tie needs an explicit method. Review the contact before proceeding. Home can suggest an app after two launches or a routine after choices on two separate days in the same time period within 30 days. Tap to open. Nothing runs on a schedule.
+
 # Find your way around
 Light mode is the default. Use Setup → Dark mode to switch. This restarts the screen and saves your choice.
 In Setup, enable Learn frequent contacts and tools to rank confirmed name matches and suggest a frequently opened tool on Home. Turn it off to erase this history.

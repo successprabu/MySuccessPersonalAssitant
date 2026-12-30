@@ -126,7 +126,7 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
         messages.compose(item,initial=text)
     }
     private fun launch(intent: Intent?) = intent != null && runCatching { host.startActivity(intent) }.isSuccess
-    private fun openPackage(pkg: String) = launch(host.packageManager.getLaunchIntentForPackage(pkg))
+    private fun openPackage(pkg: String) = launch(host.packageManager.getLaunchIntentForPackage(pkg)).also { if(it) host.rememberApp(pkg) }
     private fun whatsapp() {
         if (!openPackage("com.whatsapp") && !openPackage("com.whatsapp.w4b")) show("WhatsApp unavailable.")
     }

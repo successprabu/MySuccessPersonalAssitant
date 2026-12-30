@@ -153,10 +153,135 @@ class MainActivity : Activity() {
         if(!prefs.getBoolean("learnChoices",false)) return null
         return learned ?: runCatching { choiceStore.readChoices() }.getOrNull()?.also { learned=it }
     }
-    fun rememberChoice(heard:String,name:String) {
+    private fun extendedLearning()=prefs.getBoolean("learnChoices",false) && prefs.getBoolean("learnPatterns",false)
+    private fun canLearn()= !isFinishing && !isDestroyed &&
+        !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
+    private fun persistChoices(history:PersonalChoices):Boolean = runCatching {
+        choiceStore.saveChoices(history)
+        true
+    }.getOrElse {
+        learned=null
+        status.text="Couldn't save learning changes."
+        false
+    }
+    fun rememberChoice(heard:String,name:String,method:String="Phone") {
+        if(!canLearn()) return
         val history=choices() ?: return
-        history.add(heard,name)
-        runCatching { choiceStore.saveChoices(history) }.onFailure { learned=null }
+        history.add(heard,name,if(heard.isEmpty()) "" else method,
+            if(extendedLearning()) java.time.LocalDateTime.now() else null)
+        persistChoices(history)
+    }
+    fun rememberApp(pkg:String) {
+        if(!canLearn() || !extendedLearning() || pkg==packageName) return
+        val history=choices() ?: return
+        val label=runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg,0)).toString() }.getOrNull() ?: return
+        history.add("",label,pkg,java.time.LocalDateTime.now(),app=true)
+        persistChoices(history)
+    }
+    private fun openLearnedApp(entry:PersonalChoices.Entry) {
+        if(!canLearn() || !extendedLearning() || entry.kind!="app" || engine!=null ||
+            confirming || confirmation!=null || choices()?.entries()?.none { it.key==entry.key }!=false) return
+        val intent=packageManager.getLaunchIntentForPackage(entry.method)
+        if(intent==null || intent.component?.packageName!=entry.method ||
+            runCatching { startActivity(intent) }.isFailure) {
+            status.text="App unavailable. Review Personal learning."
+        } else rememberApp(entry.method)
+    }
+    private fun learningMenu() {
+        if(!canLearn() || engine!=null || confirming || confirmation!=null) return
+        hands.reset()
+        stopReply()
+        val history=choices()
+        if(history==null) {
+            status.text=if(prefs.getBoolean("learnChoices",false)) "Unable to unlock personal learning." else "Enable Learn frequent contacts and tools in Setup first."
+            Toast.makeText(this,status.text,Toast.LENGTH_LONG).show()
+            return
+        }
+        val entries=history.entries()
+        fun title(e:PersonalChoices.Entry)=when(e.kind) {
+            "tool" -> HomeProfile.tools[e.name] ?: e.name
+            "app" -> "App · "+e.name
+            else -> e.name
+        }
+        fun dialog(name:String)=android.app.AlertDialog.Builder(this).setTitle(name).setNegativeButton("Close",null)
+        fun show(builder:android.app.AlertDialog.Builder) {
+            builder.create().also {
+                it.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                it.show()
+            }
+        }
+        val controls=listOf(if(extendedLearning()) "Learning settings" else "Enable app and routine learning",
+            "Relationships and pronunciations","Review last name correction","Clear learned history")
+        val labels=entries.map { e ->
+            val method=if(e.kind=="person") history.preferred(e.name) else null
+            title(e)+" · "+history.count(e)+(method?.let { " · $it" } ?: "")
+        }
+        show(dialog("Personal learning").setItems((controls+labels).toTypedArray()) { _,i ->
+            if(!canLearn() || choices()!==history) return@setItems
+            when(i) {
+                0 -> show(dialog("Learn apps and routines?").setMessage(
+                    "Use app names and package IDs opened through PA, selected call methods, day and time period. Keep up to 60 choices encrypted on this phone. Show suggestions on Home. Turning this option off also clears learned history. Saved aliases and reminders are separate.")
+                    .setPositiveButton(if(extendedLearning()) "Disable and clear" else "Enable") { _,_ ->
+                        if(canLearn()) {
+                            val enable=!extendedLearning()
+                            if(enable || persistChoices(PersonalChoices())) {
+                                prefs.edit().putBoolean("learnPatterns",enable).apply()
+                                learned=null
+                                refreshHome()
+                                Toast.makeText(this,"Learning preferences updated",Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    })
+                1 -> personal.relationships()
+                2 -> personal.teachName()
+                3 -> show(dialog("Clear all learned choices?").setMessage("Learning remains enabled. Saved relationships, aliases and reminders stay unchanged.")
+                    .setPositiveButton("Clear") { _,_ ->
+                        if(canLearn() && persistChoices(PersonalChoices())) { learned=null; refreshHome() }
+                    })
+                else -> {
+                    val e=entries[i-controls.size]
+                    val info=mutableListOf("Selected "+history.count(e)+" times in recent history.")
+                    if(e.kind=="person") {
+                        history.preferred(e.name)?.let { info.add("Usual method · $it") }
+                        val corrections=history.corrections(e)
+                        if(corrections.isNotEmpty()) info.add("Previously heard · "+corrections.take(4).joinToString(", "))
+                    }
+                    if(e.kind=="app") info.add(e.method)
+                    val detail=dialog(title(e)).setMessage(info.joinToString("\n"))
+                        .setPositiveButton("Forget") { _,_ ->
+                            if(canLearn() && choices()===history) {
+                                history.forget(e)
+                                persistChoices(history)
+                                refreshHome()
+                            }
+                        }
+                    if(e.kind=="person" && history.corrections(e).isNotEmpty())
+                        detail.setNeutralButton("Review alias") { _,_ ->
+                            if(canLearn()) personal.reviewAlias(history.corrections(e).first(),e.name)
+                        }
+                    show(detail)
+                }
+            }
+        })
+    }
+    private fun usualContact(raw:String):Boolean {
+        val match=Regex("""(?:contact|call) (.+) (?:as usual|the usual way)""").matchEntire(NaturalLanguage.normalize(raw)) ?: return false
+        val name=Dialogue.contact(match.groupValues[1])
+        if(name==null) {
+            answer("Please say one full contact name.")
+            return true
+        }
+        val target=contactAlias(name) ?: name
+        val method=if(extendedLearning()) choices()?.preferred(target) else null
+        val route=Command.WhatsApp.entries.firstOrNull { it.label==method }
+        if(route==Command.WhatsApp.CHAT && NaturalLanguage.normalize(raw).startsWith("call ")) {
+            answer("Your usual choice is a chat. Please specify phone, WhatsApp audio or video.")
+        } else if(method!="Phone" && route==null) {
+            answer("No clear preference yet. Say phone call, WhatsApp call or chat with the full name.")
+        } else {
+            actions.run(Command.Person(target,true,route),allowDirect=false)
+        }
+        return true
     }
     fun rankChoices(name:String,rows:List<Pair<String,String>>)=choices()?.rank(name,rows) ?: rows
 
@@ -528,6 +653,8 @@ class MainActivity : Activity() {
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList(), uncertain:Boolean=false) {
         if (mode==Mode.PHONE && !commands.isChecked) return
         if(phoneReady() && Workflows.progress()==null) {
+            if(Dialogue.clean(raw) in setOf("show my preferences","open personal learning","what have you learned")) return learningMenu()
+            if(usualContact(raw)) return
             val previous=lastFact
             lastFact=null
             if(Dialogue.cancel(raw)) return cancelDialogue()
@@ -831,13 +958,14 @@ class MainActivity : Activity() {
                             isChecked=true
                         }.show()
                 } else {
-                    prefs.edit().remove("learnChoices").apply()
+                    prefs.edit().remove("learnChoices").remove("learnPatterns").apply()
                     learned=null
                     runCatching { choiceStore.saveChoices(null) }.onFailure { status.text="Learning off. Unable to erase history." }
                     refreshHome()
                 }
             }
         },-1,-2)
+        preferences.addView(action("Personal learning · Review & manage") { learningMenu() },-1,-2)
         fun rebuildPins() {
             favorites.removeAllViews()
             pins().forEach { tile(favorites,it) }
@@ -896,12 +1024,20 @@ class MainActivity : Activity() {
             val now=java.time.LocalDateTime.now()
             date.text=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE  ·  d MMMM")).uppercase()
             greeting.text=HomeProfile.greeting(now.hour,tamil,prefs.getString("displayName",null))
-            val suggestion=choices()?.tools(pins())?.takeIf { it in keys }
-            suggested.visibility=if(suggestion==null) View.GONE else View.VISIBLE
-            if(suggestion!=null) {
-                suggested.text="Frequent · "+HomeProfile.tools.getValue(suggestion)
-                suggested.setOnClickListener { openTool(suggestion) }
-            }
+            val history=choices()
+            val routine=if(extendedLearning()) history?.routine(now,pins()) else null
+            val app=if(extendedLearning() && routine==null) history?.frequentApp() else routine?.takeIf { it.kind=="app" }
+            val tool=(routine?.takeIf { it.kind=="tool" }?.name ?: history?.tools(pins()))?.takeIf { it in keys }
+            val prefix=if(routine!=null) routine.period+" pick · " else "Frequent · "
+            suggested.visibility=if(app!=null || tool!=null) View.VISIBLE else View.GONE
+            suggested.setOnClickListener(null)
+            if(app!=null) {
+                suggested.text=prefix+app.name
+                suggested.setOnClickListener { openLearnedApp(app) }
+            } else if(tool!=null) {
+                suggested.text=prefix+HomeProfile.tools.getValue(tool)
+                suggested.setOnClickListener { openTool(tool) }
+            } else suggested.text=""
             metrics.visibility=if(prefs.getBoolean("homeCounts",false)) View.VISIBLE else View.GONE
             if(metrics.visibility==View.GONE) return@refresh
             val counts=listOf(MessageFeed.rows(InboxView.ALL).count { !it.reviewed },

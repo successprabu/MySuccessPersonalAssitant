@@ -40,6 +40,16 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         else toast("Enable Personal reminders in Android notification settings.")
     }
     private var suggestion:Memory?=null
+    fun relationships() {
+        menu("Relationships and pronunciations",listOf("Add alias or relationship","Review saved names")) {
+            if(it==0) edit(Memory("",Kind.ALIAS)) else browse(rows().orEmpty().filter { row->row.kind==Kind.ALIAS })
+        }
+    }
+    fun reviewAlias(heard:String,name:String) {
+        val mapping="$heard means $name"
+        if(ConversationRules.mapping(mapping)!=null) edit(Memory(mapping,Kind.ALIAS))
+        else toast("Use Add alias to enter a valid name.")
+    }
     fun teachName() { edit(suggestion ?: Memory("",Kind.ALIAS)) }
     fun forgetSuggestion() { suggestion=null }
     fun suggest(heard:String,saved:String) {
@@ -412,6 +422,9 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             s in listOf("weekly review","review my week") -> weekly()
             s=="add routine" || s=="new routine" -> edit(Memory("",Kind.TASK,repeat=Repeat.DAILY))
             s in listOf("my routines","manage routines","open routines") -> routines()
+            s in setOf("show my relationships","manage relationships") -> relationships()
+            s.startsWith("who is my ") && aliases(s.removePrefix("who is ")).size==1 ->
+                aliases(s.removePrefix("who is ")).singleOrNull()?.let(speak)
             s=="show contact aliases" -> browse(rows().orEmpty().filter { it.kind==Kind.ALIAS })
             s=="save that pronunciation" || s=="remember that pronunciation" ->
                 suggestion?.let { edit(it) } ?: toast("No recent correction to review")
