@@ -18,7 +18,7 @@ class MemoryStore(private val ctx: Context) {
         val keystore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val alias = "MySuccessPA.memory.v1"
         (keystore.getKey(alias,null) as? SecretKey)?.let { return it }
-        check(!prefs.contains("vault") && !prefs.contains("place") && !prefs.contains("documents") && !prefs.contains("goals") && !prefs.contains("business") && !prefs.contains("household") && !prefs.contains("workflows"))
+        check(!prefs.contains("vault") && !prefs.contains("place") && !prefs.contains("documents") && !prefs.contains("goals") && !prefs.contains("business") && !prefs.contains("household") && !prefs.contains("workflows") && !prefs.contains("choices"))
         val spec = KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256).build()
@@ -40,6 +40,11 @@ class MemoryStore(private val ctx: Context) {
         check(cipher.iv.size == 12)
         val data = cipher.iv + cipher.doFinal(value.toByteArray())
         check(prefs.edit().putString(field,Base64.encodeToString(data,Base64.NO_WRAP)).commit())
+    }
+    internal fun readChoices()=PersonalChoices(unseal("choices"))
+    internal fun saveChoices(value:PersonalChoices?) {
+        if(value==null) check(prefs.edit().remove("choices").commit())
+        else seal("choices",value.encode())
     }
     fun workflows()=unseal("workflows")?.let(WorkflowRules::decode) ?: emptyList()
     fun workflows(rows:List<Routine>) {

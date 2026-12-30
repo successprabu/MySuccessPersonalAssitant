@@ -4,17 +4,20 @@ Tap the microphone and allow microphone access. Wait for Listening, then say “
 Prefer typing? Open Voice → Type / edit. Enter “Open Wi-Fi settings” and submit. Android opens Settings so you can make the change.
 
 # Find your way around
+In Setup, enable Learn frequent contacts and tools to rank confirmed name matches and suggest a frequently opened tool on Home. Turn it off to erase this history.
 Home has the microphone, Hands-free and two shortcuts. Voice shows the conversation and lets you switch between English and Tamil.
 Open Inbox for calls, messages, mail and calendar. Open Tools for your plans, saved information and workflows.
 In Setup → Personalize Home, enter a name, pick two different shortcuts and tap Save. Reset restores My day and Workflows without deleting tasks.
 
 # Start and stop hands-free
+Choose Until stopped to remove the timer. Battery protection, closing the app from Recents or Android may end the session. Keep the phone unlocked for full commands and enable Voice navigation to reopen the assistant.
 For a quiet voice, select Sensitive in Hands-free. The app remembers this choice. Wait for Say Hey Success and check whether the phone or headset microphone is active.
 Unlock your phone. On Home, tap Hands-free, choose 15 minutes and start. Allow the requested permissions. Wait for “Say Hey Success”.
 Say “Hey Success” and pause. When Listening appears, say “Open YouTube”. Turn on Phone conversation for follow-up commands while the assistant is active.
 The microphone stays active during the session. Tap Stop in the notification or say “Hey Success stop listening” in one phrase.
 
 # Call the right contact
+Say “WhatsApp call Mercy Prabhu”, “Open WhatsApp and call Mercy” or “WhatsApp video call Mercy Prabhu”. Confirm the name and number. If only the chat opens, tap the phone or camera. Save numbers with country codes.
 Allow contact access when prompted. Say “Call Mercy Prabu”. Check the name and number before confirming. Choose a contact if several match.
 If you hear “Messi Prabhu”, open Tools → Memory → Add contact alias. Map the misheard words to the exact saved contact name. Save and try again.
 Keep Direct calls off while testing. If enabled, a single exact match can call after three seconds. Android uses the default SIM or asks you to choose.

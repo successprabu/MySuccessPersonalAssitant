@@ -21,7 +21,7 @@ class MainActivity : Activity() {
     fun contactAlias(name:String)=personal.aliases(name).singleOrNull()
     fun nameCorrection(heard:String,saved:String)=personal.suggest(heard,saved)
     fun remindReply(label:String,minutes:Long)=personal.remindReply(label,minutes)
-    fun wakeCommand() = confirmation==null && hands.wake()
+    fun wakeCommand() = editor?.isShowing!=true && confirmation==null && hands.wake()
     fun wakeStatus() {
         hands.render()
         if (status.text == "Starting offline listener…") status.text = "Wait for Say Hey Success"
@@ -145,6 +145,19 @@ class MainActivity : Activity() {
         status.text = "Session ended"
     }
 
+    private val choiceStore by lazy { MemoryStore(this) }
+    private var learned:PersonalChoices?=null
+    private fun choices():PersonalChoices? {
+        if(!prefs.getBoolean("learnChoices",false)) return null
+        return learned ?: runCatching { choiceStore.readChoices() }.getOrNull()?.also { learned=it }
+    }
+    fun rememberChoice(heard:String,name:String) {
+        val history=choices() ?: return
+        history.add(heard,name)
+        runCatching { choiceStore.saveChoices(history) }.onFailure { learned=null }
+    }
+    fun rankChoices(name:String,rows:List<Pair<String,String>>)=choices()?.rank(name,rows) ?: rows
+
     private fun privacy() {
         val options = arrayOf("End session on return after 5 minutes away",
             "Require on-device speech recognition (Android 12+)",
@@ -173,7 +186,7 @@ class MainActivity : Activity() {
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             imeOptions = android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             setText(transcript.text)
-            selectAll()
+            setSelection(text.length)
         }
         editor = android.app.AlertDialog.Builder(this).setTitle(mode.title)
             .setView(field).setNegativeButton("Cancel",null)
@@ -265,6 +278,15 @@ class MainActivity : Activity() {
 
     fun repeatContact() {
         answer(if (tamil) "பெயர் புரியவில்லை. முழுப் பெயரை மீண்டும் சொல்லுங்கள்." else "No clear match. Please repeat the full name with the call command.")
+    }
+
+    fun askWhatsApp(kind:Command.WhatsApp,rows:List<Pair<String,String>>,choose:(Int)->Unit):Boolean {
+        val options=rows.mapIndexed { i,(name,n) ->
+            val digits=n.filter(Char::isDigit).takeLast(4).toList().joinToString(" ")
+            (if(rows.size>1) "${i+1}. " else "")+"$name, $digits"
+        }.joinToString(". ")
+        val question=if(rows.size==1) "Say yes or no." else "Say the number or cancel."
+        return askChoice("${kind.label}. $options. $question",rows.size,rows.size==1,choose)
     }
 
     fun askContact(rows: List<Pair<String,String>>, select: (Int) -> Unit): Boolean {
@@ -411,6 +433,10 @@ class MainActivity : Activity() {
 
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList()) {
         if (mode==Mode.PHONE && !commands.isChecked) return
+        if (phoneReady() && Workflows.progress()==null) WhatsAppCalls.parse(raw)?.let {
+            actions.run(it)
+            return
+        }
         if (phoneReady() && workflows.handle(raw)) return
         if (life.handle(raw)) return
         if (business.handle(raw)) return
@@ -628,6 +654,7 @@ class MainActivity : Activity() {
         fun openTool(key: String) {
             if (engine!=null || request!=null || confirming || localAI.busy || confirmation!=null) return
             stopReply()
+            rememberChoice("",key)
             when (key) {
                 "today" -> personal.planner()
                 "flows" -> workflows.menu()
@@ -653,6 +680,29 @@ class MainActivity : Activity() {
             catalog.addView(row,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(8) })
         }
         fun pins()=HomeProfile.pins(prefs.getString("pin0",null),prefs.getString("pin1",null))
+        val suggested=action("") {}.apply { visibility=View.GONE }
+        shortcuts.addView(suggested,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+        preferences.addView(Switch(this).apply {
+            text="Learn frequent contacts and tools"
+            minHeight=dp(54)
+            isChecked=prefs.getBoolean("learnChoices",false)
+            setOnClickListener {
+                if(isChecked) {
+                    isChecked=false
+                    android.app.AlertDialog.Builder(this@MainActivity).setTitle("Learn from your choices?")
+                        .setMessage("Keep up to 60 recent tool selections and confirmed name matches encrypted on this phone. Rank matching contacts, suggest a frequent tool and help offline speech recognize names. No recordings or numbers. Turning this off erases this history.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Enable") { _,_ ->
+                            prefs.edit().putBoolean("learnChoices",true).apply()
+                            isChecked=true
+                        }.show()
+                } else {
+                    prefs.edit().remove("learnChoices").apply()
+                    learned=null
+                    runCatching { choiceStore.saveChoices(null) }.onFailure { status.text="Learning off. Unable to erase history." }
+                    refreshHome()
+                }
+            }
+        },-1,-2)
         fun rebuildPins() {
             favorites.removeAllViews()
             pins().forEach { tile(favorites,it) }
@@ -711,6 +761,12 @@ class MainActivity : Activity() {
             val now=java.time.LocalDateTime.now()
             date.text=now.format(java.time.format.DateTimeFormatter.ofPattern("EEEE  ·  d MMMM")).uppercase()
             greeting.text=HomeProfile.greeting(now.hour,tamil,prefs.getString("displayName",null))
+            val suggestion=choices()?.tools(pins())?.takeIf { it in keys }
+            suggested.visibility=if(suggestion==null) View.GONE else View.VISIBLE
+            if(suggestion!=null) {
+                suggested.text="Frequent · "+HomeProfile.tools.getValue(suggestion)
+                suggested.setOnClickListener { openTool(suggestion) }
+            }
             metrics.visibility=if(prefs.getBoolean("homeCounts",false)) View.VISIBLE else View.GONE
             if(metrics.visibility==View.GONE) return@refresh
             val counts=listOf(MessageFeed.rows(InboxView.ALL).count { !it.reviewed },
@@ -1161,7 +1217,7 @@ class MainActivity : Activity() {
             english.isEnabled = false
             tamilButton.isEnabled = false
             clear.isEnabled = false
-            transcript.text = ""
+            var heardThisTurn=""
             status.text = "Starting microphone…"
             mic.background = shape("#FFB885",100)
             mic.contentDescription = "Stop listening"
@@ -1176,16 +1232,21 @@ class MainActivity : Activity() {
                 private fun show(result: Bundle?): Boolean {
                     val line = result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                         ?.firstOrNull()?.trim().orEmpty()
-                    if (line.isNotEmpty()) transcript.text = line
+                    if (line.isNotEmpty()) {
+                        heardThisTurn=line
+                        transcript.text=line
+                    }
                     return line.isNotEmpty()
                 }
                 override fun onPartialResults(result: Bundle?) { if (engine === session) show(result) }
                 override fun onResults(result: Bundle?) {
                     if (engine !== session) return
                     val decision = if (confirming) confirmation else null
-                    val partial=transcript.text.toString()
+                    val partial=heardThisTurn
                     val finalText = show(result)
-                    val clipped=ConversationRules.clippedCall(PrivateRules.mixed(partial),PrivateRules.mixed(transcript.text.toString()))
+                    val lostWhatsApp=WhatsAppCalls.mentions(partial) && !WhatsAppCalls.mentions(heardThisTurn) &&
+                        (Commands.parse(NaturalLanguage.normalize(heardThisTurn)) as? Command.Person)?.call==true
+                    val clipped=lostWhatsApp || ConversationRules.clippedCall(PrivateRules.mixed(partial),PrivateRules.mixed(transcript.text.toString()))
                     localAI.sample(started,finalText && !clipped)
                     if (finalText && decision==null && phoneReady()) {
                         val other=result?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty().drop(1).take(7)
@@ -1250,7 +1311,8 @@ class MainActivity : Activity() {
                 if (!confirming && phoneReady()) SpeechProfile.configure(this,prefs,offline && attempt==0)
                 if (attempt==0 && android.os.Build.VERSION.SDK_INT>=33 && offline && mode==Mode.PHONE && commands.isChecked && !confirming) {
                     val phrases=if (checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED)
-                        hints else hints.filter { it.startsWith("open ") }
+                        choices()?.frequent().orEmpty().flatMap { listOf("call $it","WhatsApp call $it","WhatsApp video call $it") } + hints
+                    else hints.filter { it.startsWith("open ") }
                     putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(listOf("Open Bluetooth settings","Open Wi-Fi settings","Inbox briefing","Read the first one","Ask my files","Ask offline","Plan my day","என் நாள்","வாட்ஸ்அப் ஓபன் பண்ணு")+phrases))
                 }
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)

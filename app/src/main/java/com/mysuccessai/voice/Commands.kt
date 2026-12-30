@@ -8,7 +8,11 @@ sealed class Command {
     data class Volume(val up: Boolean) : Command()
     data class Torch(val on: Boolean) : Command()
     data class Alarm(val hour: Int, val minute: Int) : Command()
-    data class Person(val name: String, val call: Boolean) : Command()
+    enum class WhatsApp(val label:String,val mime:String) {
+        AUDIO("WhatsApp audio call","vnd.android.cursor.item/vnd.com.whatsapp.voip.call"),
+        VIDEO("WhatsApp video call","vnd.android.cursor.item/vnd.com.whatsapp.video.call")
+    }
+    data class Person(val name: String, val call: Boolean, val whatsapp:WhatsApp?=null) : Command()
     data class Hint(val message: String) : Command()
 }
 
@@ -49,6 +53,8 @@ object Commands {
         val suffix = Regex("(.+?) (?:call|கால்)(?: (?:$doIt))?").matchEntire(s)
         val lookup = Regex("(.+?) (?:தேடு|search)(?: (?:$doIt))?").matchEntire(s)
         val name = (call ?: find ?: suffix ?: lookup)?.groupValues?.get(1)
+        if ((call!=null || suffix!=null) && name!=null && Regex("whats? ?app|வாட்ஸ் ?அப்|வாட்ஸப்").containsMatchIn(name))
+            return Command.Hint("Say WhatsApp call followed by one contact name.")
         if (name != null && name.matches(Regex("[\\p{L}\\p{M}0-9 '+-]{1,64}")) &&
             !name.contains(Regex("\\b(?:and|then|don't|not|never|cancel|no)\\b")))
             return Command.Person(name, call != null || suffix != null)

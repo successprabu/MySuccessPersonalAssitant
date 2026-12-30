@@ -40,7 +40,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         reset()
     }
     fun render() {
-        button.text = service?.let { "Stop  •  ${it.minutesLeft} min left\n${it.state}" } ?: "Hands-free  •  Hey Success"
+        button.text = service?.let { "Stop  •  ${it.timeLabel}\n${it.state}" } ?: "Hands-free  •  Hey Success"
     }
     fun options() {
         if (service!=null) { stop(); return }
@@ -52,7 +52,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         }
         val times = Spinner(host).apply {
             adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,
-                listOf("15 minutes","30 minutes","1 hour"))
+                listOf("15 minutes","30 minutes","1 hour","Until stopped · more battery use"))
         }
         val sensitivity = Spinner(host).apply {
             adapter = ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,
@@ -79,7 +79,7 @@ class HandsFree(private val host: MainActivity, private val button: Button,
         AlertDialog.Builder(host).setTitle("Hands-free session")
             .setView(ScrollView(host).apply { addView(box) })
             .setNegativeButton("Cancel",null).setPositiveButton("Start") { _,_ ->
-                duration = listOf(15,30,60)[times.selectedItemPosition]
+                duration = listOf(15,30,60,0)[times.selectedItemPosition]
                 profile = sensitivity.selectedItemPosition
                 batteryGuard = guard.isChecked
                 headset = bt.isChecked

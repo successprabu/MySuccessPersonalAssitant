@@ -47,7 +47,7 @@ object WakeRules {
     }
     fun stop(text: String) = NaturalLanguage.normalize(text) in setOf("stop listening","stop hands free","stop hands-free","கேட்பதை நிறுத்து")
     fun end(text: String) = NaturalLanguage.normalize(text) in setOf("end conversation","that's all","goodbye","போதும்")
-    fun minutes(n: Int) = if (n in setOf(15,30,60)) n else 15
+    fun minutes(n: Int) = if (n in setOf(0,15,30,60)) n else 15
     fun canContinue(remaining: Int, visible: Boolean, enabled: Boolean, inChat: Boolean) =
         remaining > 0 && visible && enabled && inChat
 }

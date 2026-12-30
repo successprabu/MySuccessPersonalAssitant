@@ -43,7 +43,7 @@ class WakeService : Service() {
     private var profile = 0
     private var batteryGuard = true
     private val pauseLock = Object()
-    val minutesLeft get() = SessionPolicy.remaining(endAt,SystemClock.elapsedRealtime())
+    val timeLabel get() = if(minutes==0) "Until stopped" else "${SessionPolicy.remaining(endAt,SystemClock.elapsedRealtime())} min left"
     private fun lowPower(): Boolean {
         if (!batteryGuard) return false
         val battery = getSystemService(BatteryManager::class.java)
@@ -102,7 +102,7 @@ class WakeService : Service() {
         val stop = Intent(this,WakeService::class.java).setAction(STOP)
         return Notification.Builder(this,CHANNEL).setSmallIcon(R.drawable.mic)
             .setContentTitle("MySuccess PA • Hands-free")
-            .setContentText(Workflows.progress() ?: state).setSubText("$minutesLeft min left").setOnlyAlertOnce(true).setOngoing(true)
+            .setContentText(Workflows.progress() ?: state).setSubText(timeLabel).setOnlyAlertOnce(true).setOngoing(true)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setContentIntent(PendingIntent.getActivity(this,ID,open,PendingIntent.FLAG_IMMUTABLE))
             .apply {
@@ -145,7 +145,7 @@ class WakeService : Service() {
         notices.createNotificationChannel(NotificationChannel(CHANNEL,"Hands-free microphone",NotificationManager.IMPORTANCE_LOW))
         try {
             val duration = minutes * 60000L
-            endAt = SystemClock.elapsedRealtime()+duration
+            endAt = if(minutes==0) Long.MAX_VALUE else SystemClock.elapsedRealtime()+duration
             startForeground(ID,notification())
             if (lowPower()) { fail("Hands-free needs more than 15% battery or a charger."); return START_NOT_STICKY }
             if (!notices.areNotificationsEnabled() || notices.getNotificationChannel(CHANNEL).importance == 0) {
@@ -157,8 +157,8 @@ class WakeService : Service() {
             screen.get()?.wakeStatus()
             handler.postDelayed(monitor,60000)
             lock = getSystemService(PowerManager::class.java)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MySuccessPA:voice").apply { acquire(duration) }
-            handler.postDelayed({ stopSelf() },duration)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"MySuccessPA:voice").apply { if(minutes==0) acquire() else acquire(duration) }
+            if(minutes!=0) handler.postDelayed({ stopSelf() },duration)
             speaker = TextToSpeech(this) { result ->
                 handler.post {
                     val t = speaker ?: return@post

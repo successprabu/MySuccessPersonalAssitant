@@ -11,6 +11,7 @@ import android.hardware.camera2.*
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.ContactsContract.Data
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.MediaStore
 import java.util.Locale
@@ -110,7 +111,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
     }
 
     private fun number(cmd: Command.Person) = cmd.name.replace(Regex("[ -]"), "")
-        .takeIf { cmd.call && it.matches(Regex("[+]?\\d{3,15}")) }
+        .takeIf { cmd.whatsapp==null && cmd.call && it.matches(Regex("[+]?\\d{3,15}")) }
 
     private fun dial(n: String) {
         if (!n.matches(Regex("[+0-9() .-]+"))) return report("Open Contacts to review this number.")
@@ -143,6 +144,65 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
         },3000)
     }
 
+    private fun reviewWhatsApp(heard:String,kind:Command.WhatsApp, matches:List<Pair<String,String>>,token:Int) {
+        val rows=matches.distinctBy { it.first to android.telephony.PhoneNumberUtils.normalizeNumber(it.second) }
+        fun choose(i:Int) {
+            if(token!=generation || host.isDestroyed || host.isFinishing ||
+                host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return
+            val (name,n)=rows[i]
+            host.rememberChoice(heard,name)
+            whatsapp(kind,name,n,token)
+        }
+        if(rows.size<=3 && host.askWhatsApp(kind,rows,::choose)) return
+        picker=AlertDialog.Builder(host).setTitle(kind.label+" · confirm contact")
+            .setItems(rows.map { it.first+"\n"+it.second }.toTypedArray()) { _,i -> choose(i) }
+            .setNegativeButton("Cancel",null).create().also {
+                it.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                it.show()
+            }
+    }
+
+    // Use only the WhatsApp contact action for the confirmed number. Never fall back to the SIM.
+    private fun whatsapp(kind:Command.WhatsApp,name:String,number:String,token:Int) {
+        val region=runCatching { host.getSystemService(android.telephony.TelephonyManager::class.java)
+            .simCountryIso.uppercase(Locale.ROOT) }.getOrNull().orEmpty()
+        val clean=android.telephony.PhoneNumberUtils.normalizeNumber(number)
+        val international=if(clean.startsWith("+")) clean else
+            android.telephony.PhoneNumberUtils.formatNumberToE164(clean,region)
+        val digits=international?.removePrefix("+")?.takeIf { it.matches(Regex("[1-9][0-9]{6,14}")) }
+            ?: return report("Save $name with a country code, then try again.")
+        Thread {
+            val row=runCatching {
+                host.contentResolver.query(Data.CONTENT_URI,arrayOf(Data._ID),
+                    "${Data.MIMETYPE}=? AND ${Data.DATA1}=?",arrayOf(kind.mime,"$digits@s.whatsapp.net"),null)
+                    ?.use { if(it.count==1 && it.moveToFirst()) it.getLong(0) else null }
+            }.getOrNull()
+            host.runOnUiThread {
+                if(token!=generation || host.isDestroyed || host.isFinishing ||
+                    host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return@runOnUiThread
+                if(row!=null) {
+                    val uri=android.content.ContentUris.withAppendedId(Data.CONTENT_URI,row)
+                    val call=Intent(Intent.ACTION_VIEW).setDataAndType(uri,kind.mime).setPackage("com.whatsapp")
+                    if(runCatching { host.startActivity(call) }.isSuccess) {
+                        report("Requested ${kind.label} · $name")
+                        return@runOnUiThread
+                    }
+                }
+                val icon=if(kind==Command.WhatsApp.VIDEO) "video camera" else "phone"
+                for(pkg in listOf("com.whatsapp","com.whatsapp.w4b")) {
+                    val chat=Intent(Intent.ACTION_VIEW,Uri.parse("https://wa.me/$digits")).setPackage(pkg)
+                    if(runCatching { host.startActivity(chat) }.isSuccess) {
+                        val hint="Tap the $icon in WhatsApp to call $name."
+                        report(hint)
+                        android.widget.Toast.makeText(host,hint,android.widget.Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                }
+                report("WhatsApp could not open this contact. No SIM call was placed.")
+            }
+        }.start()
+    }
+
     private fun search(cmd: Command.Person, direct: Boolean, alternatives: List<String>) {
         val token = generation
         val alias=if (cmd.call) host.contactAlias(cmd.name) else null
@@ -151,7 +211,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
         report("Searching contacts…")
         Thread {
             var approximate = false
-            val matches = runCatching {
+            val found = runCatching {
                 val uri = Uri.withAppendedPath(Phone.CONTENT_FILTER_URI, Uri.encode(lookup))
                 val rows = mutableListOf<Pair<String,String>>()
                 host.contentResolver.query(uri, arrayOf(Phone.DISPLAY_NAME,Phone.NUMBER),null,null,null)?.use {
@@ -182,11 +242,14 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
             host.runOnUiThread {
                 if (generation != token || host.isDestroyed || host.isFinishing ||
                     host.getSystemService(KeyguardManager::class.java).isDeviceLocked) return@runOnUiThread
-                if (matches == null) return@runOnUiThread report("Unable to read contacts.")
+                if (found == null) return@runOnUiThread report("Unable to read contacts.")
+                val matches=if(cmd.call) host.rankChoices(cmd.name,found) else found
                 if (matches.isEmpty()) return@runOnUiThread host.repeatContact()
+                if (cmd.whatsapp!=null) return@runOnUiThread reviewWhatsApp(cmd.name,cmd.whatsapp,matches,token)
                 if ((approximate || followUp) && matches.size in 1..3 && host.askContact(matches) { chosen ->
                     if (token == generation && !host.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
                         val (name,n) = matches[chosen]
+                        host.rememberChoice(cmd.name,name)
                         if (alias==null) host.nameCorrection(cmd.name,name)
                         val number = DirectCalls.destination(Command.Person(name,true),listOf(matches[chosen]))
                         if (direct && number != null) countdown(name,number,token) else dial(n)
@@ -201,7 +264,7 @@ class PhoneActions(private val host: MainActivity, private val report: (String) 
                 val dialog = AlertDialog.Builder(host)
                     .setTitle(if (cmd.call) "Choose a number to dial" else "Matching contacts")
                     .setNegativeButton("Close",null)
-                if (cmd.call) dialog.setItems(labels) { _, i -> dial(matches[i].second) }
+                if (cmd.call) dialog.setItems(labels) { _, i -> host.rememberChoice(cmd.name,matches[i].first); dial(matches[i].second) }
                 else dialog.setMessage(labels.joinToString("\n\n"))
                 picker = dialog.create().also {
                     it.window?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
