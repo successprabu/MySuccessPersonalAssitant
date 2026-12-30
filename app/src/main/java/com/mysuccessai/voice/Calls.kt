@@ -35,8 +35,11 @@ class Calls(private val host: Activity, private val reply: (String) -> Unit,
     private fun summary(rows: List<CallAlert>): String {
         val missed = rows.count { it.missed }
         val incoming = rows.size - missed
-        return msg("Today • $incoming incoming alerts, $missed missed alerts.",
-            "இன்று $incoming உள்வரும் அழைப்பு அறிவிப்புகள், $missed தவறிய அழைப்பு அறிவிப்புகள்.")
+        return msg(
+            summaryCounts("Incoming alerts" to incoming,"Missed alerts" to missed)
+                .let { if (it.isEmpty()) "No call alerts today." else "Today • $it" },
+            summaryCounts("உள்வரும் அழைப்பு அறிவிப்புகள்" to incoming,"தவறிய அழைப்பு அறிவிப்புகள்" to missed)
+                .let { if (it.isEmpty()) "இன்று அழைப்புகள் இல்லை." else "இன்று • $it" })
     }
     fun dashboard() {
         val state = if (CallListener.connected) "Connected" else "Enable access"

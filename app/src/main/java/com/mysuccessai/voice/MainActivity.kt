@@ -713,7 +713,9 @@ class MainActivity : Activity() {
             if(metrics.visibility==View.GONE) return@refresh
             val counts=listOf(MessageFeed.rows(InboxView.ALL).count { !it.reviewed },
                 runCatching { CallStore(this).rows().count { it.missed } }.getOrDefault(0),MailStore.rows().count { !it.reviewed })
+            if (CallListener.connected && counts.none { it>0 }) metrics.visibility=View.GONE
             cards.forEachIndexed { i,b ->
+                b.visibility=if (!CallListener.connected || counts[i]>0) View.VISIBLE else View.GONE
                 b.text=(if (CallListener.connected) counts[i].toString() else "–")+"\n"+listOf("Messages","Missed","Mail")[i]
             }
         }

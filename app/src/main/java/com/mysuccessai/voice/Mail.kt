@@ -67,8 +67,8 @@ class Mail(private val host: Activity, private val agenda: Agenda, private val m
         if (!unlocked()) return
         val enabled = prefs.getBoolean("enabled",false)
         val state = if (!enabled) "Off" else if (CallListener.connected) "On" else "Access needed"
-        menu("Mail & calendar",listOf("Gmail previews  •  $state","Inbox  •  ${MailStore.rows().size}",
-            "Important mail","Interview invitations","Email briefing","Pending follow-ups  •  ${MailStore.tracked(host).size}",
+        menu("Mail & calendar",listOf("Gmail previews  •  $state",menuCount("Inbox",MailStore.rows().size),
+            "Important mail","Interview invitations","Email briefing",menuCount("Pending follow-ups",MailStore.tracked(host).size),
             "Today's agenda","Create calendar event","Compose in Gmail","Open Gmail","Fetch unread via USB","Clear mail previews")) {
             when(it) {
                 0 -> settings()
@@ -148,8 +148,10 @@ class Mail(private val host: Activity, private val agenda: Agenda, private val m
             else -> all
         }
         if (task == OfficeTask.SUMMARY) {
-            val brief = if (tamil()) "மின்னஞ்சல்கள் ${all.size}. முக்கியமானவை ${priority.size}. நேர்காணல் தொடர்பானவை ${interviews.size}."
-                else "${all.size} mail previews. ${priority.size} important, ${interviews.size} interview related."
+            val brief = if (tamil()) summaryCounts("மின்னஞ்சல்கள்" to all.size, "முக்கியமானவை" to priority.size,
+                "நேர்காணல் தொடர்பானவை" to interviews.size).ifEmpty { "மின்னஞ்சல்கள் இல்லை." }
+            else summaryCounts("Mail previews" to all.size, "Important" to priority.size,
+                "Interview related" to interviews.size).ifEmpty { "No mail previews." }
             answer(brief)
         }
         if (rows.isEmpty()) return toast("No matching previews. Try a new Gmail alert or USB import.")

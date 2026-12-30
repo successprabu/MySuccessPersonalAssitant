@@ -52,7 +52,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
     }
     fun dashboard() {
         val list = rows() ?: return
-        menu("Personal memory  •  ${list.size}",listOf(
+        menu(menuCount("Personal memory",list.size),listOf(
             "Remember something","Search or ask a question","Browse & edit memories",
             "Add reminder or commitment","Pending commitments","Birthdays & anniversaries",
             "Morning briefing","Evening briefing","Daily alerts  •  "+(if (store.daily) "On" else "Off"),
@@ -238,8 +238,8 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         val open=all.filter { it.kind==Kind.TASK && !it.done }
         val late=open.count { it.due?.isBefore(now)==true }
         val requests=Suggestions.rows(all).size
-        menu("My day  ·  $late overdue",listOf("Morning plan","Evening review",
-            "Review requests  ·  $requests","Tasks & follow-ups  ·  ${open.size}",
+        menu(menuCount("My day",late," overdue"),listOf("Morning plan","Evening review",
+            menuCount("Review requests",requests),menuCount("Tasks & follow-ups",open.size),
             "Add a commitment","Weekly review","Manage routines","Missed call follow-ups","Tracked mail")) {
             when(it) {
                 0,1 -> brief(it==1)
@@ -302,10 +302,14 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         val week=now.toLocalDate().minusDays(6)
         val done=all.filter { it.kind==Kind.TASK && it.completed?.toLocalDate()?.let { d -> d>=week && d<=now.toLocalDate() }==true }
         val open=all.filter { it.kind==Kind.TASK && !it.done }.sortedBy { it.due ?: LocalDateTime.MAX }
-        val text=listOf("Tasks completed in 7 days · ${done.size}")+done.take(5).map { it.text }+
-            "Still open · ${open.size}"+open.take(6).map { PlannerRules.group(it,now)+" · "+it.description(now) }+
-            ("Mail follow-ups · "+MailStore.tracked(host).size)
-        val body=text.joinToString("\n")
+        val body=buildList {
+            if (done.isNotEmpty()) add("Tasks completed in 7 days · ${done.size}")
+            addAll(done.take(5).map { it.text })
+            if (open.isNotEmpty()) add("Still open · ${open.size}")
+            addAll(open.take(6).map { PlannerRules.group(it,now)+" · "+it.description(now) })
+            val tracked=MailStore.tracked(host).size
+            if (tracked>0) add("Mail follow-ups · $tracked")
+        }.joinToString("\n").ifBlank { "Nothing to review this week." }
         dialog("Weekly review").setMessage(body).setPositiveButton("Review tasks") { _,_ -> tasks() }.display()
         speak(body.take(3500))
     }
@@ -358,14 +362,18 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         val important = MailStore.rows().count { OfficeRules.priority(it.title+" "+it.body) }
         val ta = tamil()
         val heading = if (evening) (if (ta) "மாலை சுருக்கம்" else "Evening review") else (if (ta) "காலை சுருக்கம்" else "Morning briefing")
+        val completed = list.count { it.kind==Kind.TASK && it.done }
         val lines = mutableListOf(
-            if (ta) "நிலுவை பணிகள்: ${pending.size}. முடித்தவை: ${list.count { it.done }}." else "Open tasks: ${pending.size} • Completed: ${list.count { it.done }}",
-            if (ta) "தவறிய அழைப்புகள்: $missed. புதிய செய்திகள்: $messages. முக்கிய மின்னஞ்சல்கள்: $important. தொடர் பணிகள்: $follow."
-            else "Missed alerts today: $missed • New message previews: $messages • Priority mail: $important • Follow-ups: $follow")
+            summaryCounts((if (ta) "நிலுவை பணிகள்" else "Open tasks") to pending.size,
+                (if (ta) "முடித்தவை" else "Completed") to completed),
+            summaryCounts((if (ta) "தவறிய அழைப்புகள்" else "Missed alerts today") to missed,
+                (if (ta) "புதிய செய்திகள்" else "New message previews") to messages,
+                (if (ta) "முக்கிய மின்னஞ்சல்கள்" else "Priority mail") to important,
+                (if (ta) "தொடர் பணிகள்" else "Follow-ups") to follow))
         val groups=pending.groupBy { PlannerRules.group(it,now) }
         val suggestions=Suggestions.rows(list)
         val finished=list.count { it.kind==Kind.TASK && it.completed?.toLocalDate()==now.toLocalDate() }
-        if (evening) lines += if (ta) "இன்று முடித்தவை: $finished" else "Tasks completed today: $finished"
+        if (evening && finished>0) lines += if (ta) "இன்று முடித்தவை: $finished" else "Tasks completed today: $finished"
         lines += groups.entries.joinToString("  ·  ") { it.key+" "+it.value.size }
         lines += pending.take(5).map { PlannerRules.group(it,now)+" · "+it.description(now) }
         if (suggestions.isNotEmpty()) {
@@ -381,9 +389,13 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         lines += annual.take(5).map { it.description(now) }
         agenda.summary(date) { meetings ->
             if (!unlocked()) return@summary
-            lines += if (evening) (if (ta) "நாளைய நிகழ்வுகள்" else "Tomorrow's agenda") else (if (ta) "இன்றைய நிகழ்வுகள்" else "Today's agenda")
-            lines += meetings
-            val body = lines.joinToString("\n\n")
+            if (meetings.isNotBlank()) {
+                lines += if (evening) (if (ta) "நாளைய நிகழ்வுகள்" else "Tomorrow's agenda") else (if (ta) "இன்றைய நிகழ்வுகள்" else "Today's agenda")
+                lines += meetings
+            }
+            val body = lines.filter { it.isNotBlank() }.joinToString("\n\n").ifEmpty {
+                if (ta) "புதிய தகவல்கள் இல்லை." else "Nothing to report."
+            }
             dialog(heading).setMessage(body).setNeutralButton("My day") { _,_ -> planner() }.setPositiveButton("Tasks") { _,_ -> tasks() }.display()
             speak(body.take(3500))
         }

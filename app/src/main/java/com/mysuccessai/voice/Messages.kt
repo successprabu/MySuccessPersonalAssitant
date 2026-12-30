@@ -48,8 +48,10 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         val sms = unread.count { it.source == "SMS" }
         val wa = unread.size - sms
         val urgent = unread.count { it.important }
-        val summary = if (tamil()) "புதிய செய்திகள்: வாட்ஸ்அப் $wa, குறுஞ்செய்தி $sms. முக்கிய செய்திகள் $urgent."
-            else "New previews: $wa WhatsApp, $sms SMS. $urgent flagged as important."
+        val summary = if (tamil()) summaryCounts("வாட்ஸ்அப்" to wa, "குறுஞ்செய்தி" to sms,
+            "முக்கிய செய்திகள்" to urgent).ifEmpty { "புதிய செய்திகள் இல்லை." }
+        else summaryCounts("New WhatsApp previews" to wa, "New SMS previews" to sms,
+            "Important" to urgent).ifEmpty { "No new message previews." }
         if (view != null && !CallListener.connected) return access()
         if (view == InboxView.SUMMARY) return announceSummary(summary)
         if (view != null) {

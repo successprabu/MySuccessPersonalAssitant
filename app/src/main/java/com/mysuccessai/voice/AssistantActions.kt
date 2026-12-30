@@ -77,9 +77,13 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
         val missed=runCatching { CallStore(host).rows().filter { it.missed } }.getOrDefault(emptyList())
         val due=MailStore.tracked(host).size
         val lines=list.mapIndexed { i,p -> "${i+1}. ${p.source} • ${p.title.take(80)}" }
-        val info="Captured today: ${missed.size} missed call alerts. New previews: ${unseen.size}, including ${flagged.size} priority matches. $due tracked email follow-ups."+
-            (if (!CallListener.connected) " Notification access disconnected." else "")+
-            (if (lines.isEmpty()) "" else " Say read the first one.")
+        val info=buildList {
+            val counts=summaryCounts("Missed alerts today" to missed.size, "New previews" to unseen.size,
+                "Priority matches" to flagged.size, "Tracked email follow-ups" to due)
+            if (counts.isNotEmpty()) add("$counts.")
+            if (!CallListener.connected) add("Notification access disconnected.")
+            if (lines.isNotEmpty()) add("Say read the first one.")
+        }.joinToString(" ").ifEmpty { "No new inbox activity." }
         val callers=missed.take(3).joinToString(", ") { it.name }
         show((listOf(info)+lines+listOfNotNull(if (callers.isBlank()) null else "Missed: $callers")).joinToString("\n"))
         narrate(info,emptyList(),Request.Inbox(InboxView.ALL,false,false))
@@ -95,7 +99,8 @@ class AssistantActions(private val host: MainActivity, private val messages: Mes
         val urgent = all.filter { it.important }
         val items = (urgent + all.filterNot { it.important }).take(5)
         remember(items)
-        val intro = "You have ${all.size} new previews. ${urgent.size} flagged by priority keywords."
+        val intro = summaryCounts("New previews" to all.size, "Priority matches" to urgent.size)
+            .ifEmpty { "No new previews" } + "."
         val summary = items.mapIndexed { i,p -> "${i+1}. ${p.title}" + if (p.important) " • priority" else "" }
             .joinToString("\n")
         val hint = if (items.isEmpty()) "" else " Say read the first one."

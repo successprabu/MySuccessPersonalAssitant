@@ -58,7 +58,7 @@ class Secretary(private val host:Activity,private val agenda:Agenda,private val 
         if (!ready()) return
         if (ai.busy) return toast("Wait for local processing.")
         when(section) {
-            Desk.HOME -> menu("Executive secretary",listOf("Work briefing","Prioritize email · "+MailStore.rows().size+" previews",
+            Desk.HOME -> menu("Executive secretary",listOf("Work briefing",menuCount("Prioritize email",MailStore.rows().size," previews"),
                 "Prepare next meeting","Today's meetings","Tomorrow's meetings","Summarize a document",
                 "Review follow-ups","Draft a professional email","Mail & calendar setup")) {
                 if (it==8) mail.dashboard() else open(listOf(Desk.BRIEF,Desk.EMAIL,Desk.NEXT,Desk.MEETINGS,Desk.TOMORROW,Desk.DOCUMENTS,Desk.FOLLOW,Desk.WRITE)[it])
@@ -77,17 +77,18 @@ class Secretary(private val host:Activity,private val agenda:Agenda,private val 
         val due=tasks().filter { it.due?.toLocalDate()?.let { day -> day<=today }==true }
         val top=items.filter { it.second.order<=3 }
         val text=buildString {
-            appendLine("Mail previews · "+items.size+" available, "+top.size+" flagged")
+            appendLine(summaryCounts("Mail previews" to items.size, "Flagged" to top.size))
             top.take(3).forEach { appendLine(it.second.label+" · "+it.first.topic()) }
-            appendLine("\nDue or overdue · "+due.size)
+            if (due.isNotEmpty()) appendLine("\nDue or overdue · "+due.size)
             due.take(4).forEach { appendLine(it.due?.format(fmt)+" · "+it.text.take(130)) }
-            appendLine("\nTracked mail · "+MailStore.tracked(host).size)
-            appendLine("\nToday's calendar")
+            val tracked=MailStore.tracked(host).size
+            if (tracked>0) appendLine("\nTracked mail · $tracked")
         }
         agenda.summary(today) { summary ->
             if (!ready()) return@summary
             if (items.any { !MailStore.current(it.first) }) return@summary toast("Mail changed. Refresh briefing.")
-            val body=text+summary
+            val body=listOf(text.trim(),summary).filter { it.isNotBlank() }
+                .joinToString("\n\n").ifEmpty { "Nothing to report." }
             show(dialog("Work briefing").setMessage(body).setPositiveButton("Email") { _,_ -> open(Desk.EMAIL) }
                 .setNeutralButton("Meetings") { _,_ -> open(Desk.MEETINGS) })
             speak(body.take(3000))

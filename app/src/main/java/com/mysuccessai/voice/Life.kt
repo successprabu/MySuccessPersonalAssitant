@@ -89,9 +89,9 @@ class Life(private val host:Activity,private val personal:Personal,private val a
         val all=memories()
         val spent=h.month(YearMonth.now()).sumOf { it.amount }
         menu("Personal life",listOf("Today's schedule","Tomorrow's schedule","Add personal appointment",
-            "Family tasks · "+all.count { it.owner.isNotBlank() && !it.done },
-            "Routines · "+all.count { it.repeat!=Repeat.ONCE && !it.done },
-            "Birthdays & anniversaries","Bills · "+h.bills.count { !it.paid && it.due<=now }+" due",
+            menuCount("Family tasks",all.count { it.owner.isNotBlank() && !it.done }),
+            menuCount("Routines",all.count { it.repeat!=Repeat.ONCE && !it.done }),
+            "Birthdays & anniversaries",menuCount("Bills",h.bills.count { !it.paid && it.due<=now }," due"),
             "Add household expense","Monthly spending · "+BusinessRules.money(spent),
             "Budget · "+if(h.budget>0) BusinessRules.money(h.budget) else "Set a target","Manage household data")) {
             when(it) {
@@ -138,13 +138,12 @@ class Life(private val host:Activity,private val personal:Personal,private val a
         agenda.summary(day) { events ->
             if(!safe()) return@summary
             val body=buildString {
-                appendLine("Personal plans · "+list.size)
+                if (list.isNotEmpty()) appendLine("Personal plans · "+list.size)
                 list.forEach { appendLine(it.description(now)) }
-                appendLine("\nBills · "+bills.size)
+                if (bills.isNotEmpty()) appendLine("\nBills · "+bills.size)
                 bills.forEach { appendLine(it.title+" · "+it.due.format(fmt)) }
-                appendLine("\nCalendar")
-                append(events)
-            }
+                if (events.isNotBlank()) append("\nCalendar\n$events")
+            }.trim().ifEmpty { "Nothing scheduled." }
             show(dialog(day.toString()).setMessage(body).setPositiveButton("Tasks") { _,_ -> if(safe()) personal.browse(list) }
                 .setNeutralButton("Bills") { _,_ -> bills() })
             if(read) speak(body.take(3200))

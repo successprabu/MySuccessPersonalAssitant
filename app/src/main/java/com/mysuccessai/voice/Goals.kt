@@ -75,7 +75,7 @@ class Goals(private val host:Activity,private val mail:Mail,private val personal
         val all=rows().sortedBy { it.due }
         val active=all.filterNot { it.closed }
         val history=all.filter { it.closed }
-        menu("Goals · "+active.size+" active",listOf("Create a goal","Track a Gmail thread","Progress report","Completed & cancelled · "+history.size)+
+        menu(menuCount("Goals",active.size," active"),listOf("Create a goal","Track a Gmail thread","Progress report",menuCount("Completed & cancelled",history.size))+
             active.map { it.stage.label+" · "+it.progress+"% · "+it.title+"\n"+it.due.format(fmt) }) { i ->
             when(i) {
                 0 -> edit(null)
@@ -91,8 +91,12 @@ class Goals(private val host:Activity,private val mail:Mail,private val personal
         val all=rows()
         val open=all.filterNot { it.closed }.sortedBy { it.due }
         val body=buildString {
-            appendLine("Active "+open.size+" · Overdue "+open.count { it.due<=LocalDateTime.now() }+" · Completed "+all.count { it.stage==Stage.DONE })
-            appendLine("Blocked "+open.count { it.stage==Stage.BLOCKED }+" · Awaiting approval "+open.count { it.stage==Stage.APPROVE })
+            appendLine(summaryCounts("Active" to open.size,
+                "Overdue" to open.count { it.due<=LocalDateTime.now() },
+                "Completed" to all.count { it.stage==Stage.DONE },
+                "Blocked" to open.count { it.stage==Stage.BLOCKED },
+                "Awaiting approval" to open.count { it.stage==Stage.APPROVE })
+                .ifEmpty { "No active or completed goals." })
             open.forEach { appendLine("\n"+it.title+" · "+it.progress+"% · "+it.stage.label+"\n"+it.steps.getOrNull(it.index).orEmpty()+" · "+it.due.format(fmt)) }
         }
         show(dialog("Progress report").setMessage(body).setPositiveButton("Goals") { _,_ -> dashboard() })
