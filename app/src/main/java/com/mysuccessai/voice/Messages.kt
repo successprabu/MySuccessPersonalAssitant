@@ -87,7 +87,7 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
         val rules=MessageFeed.away.active()
         val list=MessageFeed.rows(InboxView.WHATSAPP).filter { it.chatKey!=null && it.reply!=null }
             .distinctBy { it.chatKey }
-        val entries=rules.map { "Turn off · "+it.chat.title+if(it.ai) " · AI" else " · Fixed" }+
+        val entries=rules.map { "Turn off · "+it.chat.title+if(it.ai) " · AI\n"+it.profile.summary() else " · Fixed" }+
             list.map { "Set reply · "+it.chatKey!!.title+"\n"+it.source+" • "+it.body.take(42) }
         if(entries.isEmpty()) {
             dialog("WhatsApp auto-reply").setMessage("Wait for a new message from the person or group. Keep its notification. WhatsApp must provide a conversation ID and Reply action.").display()
@@ -105,26 +105,58 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
             val chat=item.chatKey!!
             choose(chat.title,listOf("Fixed reply","AI contextual reply · on this phone")) { mode ->
                 if(valid(item)) {
-                    if(mode==1) previewAI(item,chat) else fixedReply(item,chat)
+                    if(mode==1) configureAI(item,chat) else fixedReply(item,chat)
                 }
             }
         }
     }
-    private fun previewAI(item:Preview,chat:ChatKey) {
+    private fun configureAI(item:Preview,chat:ChatKey) {
+        val prior=MessageFeed.away.current(chat)?.profile ?: ReplyProfile()
+        val box=LinearLayout(host).apply {
+            orientation=LinearLayout.VERTICAL
+            val pad=(20*resources.displayMetrics.density).toInt()
+            setPadding(pad,pad/2,pad,pad/2)
+        }
+        fun selector(title:String,values:List<String>,selected:Int):Spinner {
+            box.addView(TextView(host).apply { text=title })
+            return Spinner(host).apply {
+                adapter=ArrayAdapter(host,android.R.layout.simple_spinner_dropdown_item,values)
+                setSelection(selected)
+                minimumHeight=(52*resources.displayMetrics.density).toInt()
+                box.addView(this)
+            }
+        }
+        val tone=selector("Tone",Tone.entries.map { it.label },prior.tone.ordinal)
+        val lang=selector("Language",ReplyLanguage.entries.map { it.label },prior.language.ordinal)
+        val context=CheckBox(host).apply {
+            text="Use recent messages in this chat"
+            isChecked=prior.memory
+        }
+        box.addView(context)
+        box.addView(TextView(host).apply {
+            text="Up to 12 eligible previews and assistant replies from the last 30 minutes, in memory only. Group members share this context. Switching off or replacing the rule clears it."
+        })
+        dialog(chat.title).setView(ScrollView(host).apply { addView(box) })
+            .setNegativeButton("Cancel",null).setPositiveButton("Preview") { _,_ ->
+                if(valid(item)) previewAI(item,chat,ReplyProfile(Tone.entries[tone.selectedItemPosition],
+                    ReplyLanguage.entries[lang.selectedItemPosition],context.isChecked))
+            }.display()
+    }
+    private fun previewAI(item:Preview,chat:ChatKey,profile:ReplyProfile) {
         if(!OnPhone.hasModel(host)) return toast("Install a local model under On this phone first.")
         if(!ContextReply.eligible(item.body)) return toast("Choose a short, non-sensitive message to preview.")
         fun ready()= !host.isDestroyed && !host.isFinishing && unlocked() && MessageFeed.current(item) &&
             prefs.getBoolean("enabled",false) && CallListener.connected
         toast("Preparing a sample on this phone. Nothing will be sent.")
-        OnPhone.suggest(host,item.body,::ready) { sample ->
+        OnPhone.suggest(host,item.body,::ready,profile,emptyList()) { sample ->
             if(!ready()) return@suggest
             if(sample==null) return@suggest toast("No suitable AI reply. Try a simple greeting or check the local model.")
             dialog("Allow AI replies to "+chat.title+"?").setMessage(
-                item.source+" · "+item.body.take(120)+"\n\nSample only — [Auto] "+sample+
+                profile.summary()+"\n"+item.source+" · "+item.body.take(120)+"\n\nSample only — [Auto] "+sample+
                 "\n\nNew messages in this chat may receive different AI replies without review while unlocked. AI can make mistakes. Everyone in a group can see replies. Sensitive or unsupported messages may be skipped. Up to six per 30 seconds. Turn off in WhatsApp auto-reply.").setNegativeButton("Cancel",null)
                 .setPositiveButton("Allow AI for this chat") { _,_ ->
                     if(ready()) {
-                        val ok=MessageFeed.away.arm(AwayReplies.Rule(chat,"AI",System.currentTimeMillis(),ai=true))
+                        val ok=MessageFeed.away.arm(AwayReplies.Rule(chat,"AI",System.currentTimeMillis(),ai=true,profile=profile))
                         toast(if(ok) "AI replies enabled for this chat" else "Could not enable AI replies.")
                     }
                 }.display()

@@ -95,9 +95,23 @@ object MessageFeed {
                 fun allowed()=away.current(chat)===rule && current(item) && CallListener.connected &&
                     settings.getBoolean("enabled",false) && System.currentTimeMillis()-timestamp in 0L..120000L &&
                     !ctx.getSystemService(KeyguardManager::class.java).isDeviceLocked
-                OnPhone.suggest(ctx,item.body,::allowed) { result ->
-                    if(result!=null && allowed()) send(ctx,item,"[Auto] $result")
+                if(!ContextReply.eligible(item.body)) return
+                val now=android.os.SystemClock.elapsedRealtime()
+                val context=rule.history.context(now)
+                if(rule.profile.memory) rule.history.record(now,item.body)
+                fun respond(lines:List<String>,retry:Boolean) {
+                    OnPhone.suggest(ctx,item.body,::allowed,rule.profile,lines) { result ->
+                        if(result==null || !allowed()) return@suggest
+                        val finished=android.os.SystemClock.elapsedRealtime()
+                        if(rule.history.repeated(finished,result)) {
+                            if(retry) respond(lines+"Avoid this repeated response: $result",false)
+                            return@suggest
+                        }
+                        val sent=send(ctx,item,"[Auto] $result")
+                        if(sent && rule.profile.memory) rule.history.record(finished,result,true)
+                    }
                 }
+                respond(context,true)
                 return
             }
             if(response!=null) {

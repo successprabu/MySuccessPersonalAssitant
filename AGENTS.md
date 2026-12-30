@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.8 preview covers phases 1–27. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.9 preview covers phases 1–28. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -85,6 +85,10 @@ Home shows the current mode, microphone, Hands-free and two shortcuts. Tools hol
 ## Offline model downloads (3.3.1)
 
 Setup and On this phone use OnPhone.models and ModelDownload. Keep the public LiteRT Community revisions, sizes and SHA-256 pinned together. Only download on request. Pause on leaving the app. Keep partial files separate from installed models and legacy local.task. For pinned downloads check size and SHA-256, then test MediaPipe 0.10.35 CPU at 1280 tokens with a 512-token fallback. Preserve verified partial files after test failure. Only manual imports need ZIP entry inspection. The launcher and header use the supplied medal logo. Test DownloadChecks with an optional folder containing both <repo>.task files. OPPO inference still needs a device check.
+
+## Phase 28 (3.9)
+
+MainActivity and VoiceStage default to light, Setup saves darkMode and recreates the activity. ReplyProfile and ReplyHistory belong to individual ChatRules rules. Do not persist history. Pass a bounded snapshot to OnPhone, recheck live rule and preview before every send, retry a repeated output once. Run ReplyHistoryChecks and ContextReplyChecks. Device checks in README.
 
 ## Phase 27 · Natural follow-ups (3.8)
 

@@ -17,7 +17,7 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
         const val FILE=191
         const val MODEL=192
         private val working=AtomicBoolean()
-        private fun generate(ctx:Context,file:File,prompt:String,limit:Int,testStage:((String)->Unit)?):String {
+        private fun generate(ctx:Context,file:File,prompt:String,limit:Int,testStage:((String)->Unit)?,shortPrompt:String?=null):String {
         testStage?.invoke("Memory check")
         val info=ActivityManager.MemoryInfo()
         ctx.getSystemService(ActivityManager::class.java).getMemoryInfo(info)
@@ -27,8 +27,10 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
             .setMaxTokens(limit).setPreferredBackend(LlmInference.Backend.CPU).build()
         return LlmInference.createFromOptions(ctx.applicationContext,options).use { engine ->
             testStage?.invoke("Generate test reply · $limit tokens")
-            if (testStage==null && prompt.length>80 && engine.sizeInTokens(prompt)>minOf(850,limit-128)) throw LocalFailure("Shorten the question or clear local conversation.")
-            engine.generateResponse(prompt).trim().also { check(it.isNotEmpty()) { "Empty reply" } }
+            val budget=minOf(850,limit-128)
+            val input=if(shortPrompt!=null && engine.sizeInTokens(prompt)>budget) shortPrompt else prompt
+            if (testStage==null && input.length>80 && engine.sizeInTokens(input)>budget) throw LocalFailure("Shorten the question or clear local conversation.")
+            engine.generateResponse(input).trim().also { check(it.isNotEmpty()) { "Empty reply" } }
         }
     }
 
@@ -47,7 +49,7 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
             if(processing) jobs.removeFirst().invoke()
         }
         // Main-thread queue. Revalidate the notification before and after local inference.
-        internal fun suggest(ctx:Context,text:String,valid:()->Boolean,done:(String?)->Unit) {
+        internal fun suggest(ctx:Context,text:String,valid:()->Boolean,profile:ReplyProfile,history:List<String>,done:(String?)->Unit) {
             val app=ctx.applicationContext
             if(jobs.size>=6 || !ContextReply.eligible(text)) return done(null)
             jobs.addLast {
@@ -58,7 +60,9 @@ class OnPhone(private val host:MainActivity,private val say:(String)->Unit,
                     Thread {
                         val answer=runCatching {
                             val (file,limit)=selected(app)
-                            ContextReply.validate(text,generate(app,file,ContextReply.prompt(text),limit,null))
+                            val prompt=ContextReply.prompt(text,profile,history)
+                            val plain=if(history.isEmpty()) null else ContextReply.prompt(text,profile)
+                            ContextReply.validate(text,generate(app,file,prompt,limit,null,plain),profile)
                         }.getOrNull()
                         Handler(app.mainLooper).post {
                             working.set(false)

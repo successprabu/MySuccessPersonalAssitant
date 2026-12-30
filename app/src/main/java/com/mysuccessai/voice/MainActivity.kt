@@ -231,7 +231,7 @@ class MainActivity : Activity() {
         val box = column().apply { setPadding(dp(20),dp(6),dp(20),dp(6)) }
         val list = Spinner(this)
         list.adapter = ArrayAdapter(this,android.R.layout.simple_spinner_dropdown_item,Mode.values().map { it.title })
-        val info = label("",15,"#FFFFFF")
+        val info = label("",15,primaryTextHex)
         val name = EditText(this).apply { hint = "Model name"; setSingleLine(); isSaveEnabled = false }
         val secret = EditText(this).apply {
             hint = "Ollama API key • session only"
@@ -665,10 +665,13 @@ class MainActivity : Activity() {
     private lateinit var tamilButton: Button
     private lateinit var settings: Button
     private lateinit var clear: Button
-    private val mint = "#F6D58C"
-    private val ink = "#090E21"
-    private val muted = "#AEC3D5"
-    private val card = "#19223E"
+    private var dark=false
+    private val mint get()=if(dark) "#F6D58C" else "#174E91"
+    private val primaryTextHex get()=if(dark) "#FFFFFF" else "#142944"
+    private val navigation get()=if(dark) "#10182E" else "#FFFFFF"
+    private val ink get()=if(dark) "#090E21" else "#F5F8FC"
+    private val muted get()=if(dark) "#AEC3D5" else "#4A617A"
+    private val card get()=if(dark) "#19223E" else "#FFFFFF"
     private fun dp(n: Int) = (resources.displayMetrics.density * n).toInt()
     private fun shape(color: String, radius: Int = 24) = GradientDrawable().apply {
         setColor(Color.parseColor(color))
@@ -691,8 +694,8 @@ class MainActivity : Activity() {
         minHeight = dp(48)
         textSize = 15f
         background = android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x40EDC987),
-            shape(card,16).apply { setStroke(dp(1),0x40EDC987) },null)
+            android.content.res.ColorStateList.valueOf(if(dark) 0x40EDC987 else 0x28326FB7),
+            shape(card,16).apply { setStroke(dp(1),if(dark) 0x40EDC987 else 0xFFC9D9EB.toInt()) },null)
         setTextColor(Color.parseColor(mint))
         setOnClickListener { click() }
     }
@@ -709,6 +712,22 @@ class MainActivity : Activity() {
             root.removeView(view)
             target.addView(view,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
         }
+        preferences.addView(Switch(this).apply {
+            text="Dark mode"
+            textSize=17f
+            minHeight=dp(56)
+            setPadding(dp(16),0,dp(16),0)
+            background=shape(card,16)
+            setTextColor(Color.parseColor(primaryTextHex))
+            isChecked=dark
+            setOnCheckedChangeListener { _,enabled ->
+                if(enabled!=dark) {
+                    prefs.edit().putBoolean("darkMode",enabled).apply()
+                    returnToSetup=true
+                    recreate()
+                }
+            }
+        },-1,-2)
         move(toggles,preferences)
         move(directSwitch,preferences)
         preferences.addView(action("Screen controls • Choose apps") { ScreenControl.configure(this) },-1,-2)
@@ -744,7 +763,7 @@ class MainActivity : Activity() {
             val v = root.getChildAt(root.indexOfChild(panel)+1)
             if (v is TextView && v.text=="YOUR TOOLS") root.removeView(v) else move(v,preferences)
         }
-        val greeting = label("",24,"#F1F5FF").apply {
+        val greeting = label("",24,primaryTextHex).apply {
             gravity=Gravity.START
             setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
         }
@@ -758,7 +777,7 @@ class MainActivity : Activity() {
             }.apply {
                 textSize=14f
                 setPadding(dp(2),dp(8),dp(2),dp(8))
-                setTextColor(Color.parseColor(listOf("#F6D58C","#FFCA9D","#CCC1FF")[i]))
+                setTextColor(Color.parseColor((if(dark) listOf("#F6D58C","#FFCA9D","#CCC1FF") else listOf("#155D70","#914709","#59368D"))[i]))
                 metrics.addView(this,LinearLayout.LayoutParams(0,-2,1f).apply { if (i>0) marginStart=dp(6) })
             }
         }
@@ -789,7 +808,7 @@ class MainActivity : Activity() {
             },LinearLayout.LayoutParams(0,-1,1f).apply { setMargins(dp(3),0,dp(3),0) })
         }
         val keys=HomeProfile.tools.keys.toList()
-        catalog.addView(label("All tools",22,"#FFFFFF"))
+        catalog.addView(label("All tools",22,primaryTextHex))
         keys.chunked(2).forEach { pair ->
             val row=LinearLayout(this)
             pair.forEach { tile(row,it) }
@@ -907,7 +926,7 @@ class MainActivity : Activity() {
         },-1,-2)
         inbox.addView(label("Counts reflect captured notification previews and today’s missed call alerts.",14,muted))
         val nav = LinearLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#10182E"))
+            setBackgroundColor(Color.parseColor(navigation))
             setPadding(dp(4),dp(6),dp(4),dp(6))
         }
         shell.addView(nav,-1,-2)
@@ -942,8 +961,8 @@ class MainActivity : Activity() {
             }
             tabs.forEachIndexed { i,b ->
                 b.isSelected=i==page
-                b.background=shape(if (i==page) "#3C3227" else "#10182E",14).apply {
-                    if(i==page) setStroke(dp(1),0x80E8BC70.toInt())
+                b.background=shape(if(i==page) (if(dark) "#3C3227" else "#E2EEFF") else navigation,14).apply {
+                    if(i==page && dark) setStroke(dp(1),0x80E8BC70.toInt())
                 }
                 val tint=Color.parseColor(if (i==page) mint else muted)
                 b.setTextColor(tint)
@@ -951,11 +970,25 @@ class MainActivity : Activity() {
             }
             scroll.scrollTo(0,0)
         }
-        showPage(0)
+        showPage(if(returnToSetup) 4 else 0)
+        returnToSetup=false
     }
 
+    private var returnToSetup=false
+    override fun onSaveInstanceState(outState:Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("themeChange",returnToSetup)
+    }
     override fun onCreate(state: Bundle?) {
+        returnToSetup=state?.getBoolean("themeChange")==true
+        dark=prefs.getBoolean("darkMode",false)
+        setTheme(if(dark) android.R.style.Theme_Material_NoActionBar else android.R.style.Theme_Material_Light_NoActionBar)
         super.onCreate(state)
+        if(android.os.Build.VERSION.SDK_INT>=29) window.decorView.isForceDarkAllowed=false
+        window.statusBarColor=Color.parseColor(ink)
+        window.navigationBarColor=Color.parseColor(navigation)
+        window.decorView.systemUiVisibility=if(dark) 0 else
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         tts = android.speech.tts.TextToSpeech(this) { result ->
             runOnUiThread { speechReady = result == android.speech.tts.TextToSpeech.SUCCESS }
@@ -963,7 +996,7 @@ class MainActivity : Activity() {
         tamil = prefs.getBoolean("tamil", false)
         val scroll = ScrollView(this)
         scroll.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.parseColor("#16284A"),Color.parseColor(ink),Color.parseColor("#101B32")))
+            if(dark) intArrayOf(Color.parseColor("#16284A"),Color.parseColor(ink),Color.parseColor("#101B32")) else intArrayOf(0xFFEBF3FF.toInt(),0xFFFAFCFF.toInt(),0xFFF1F5FA.toInt()))
         val shell = column()
         shell.setBackgroundColor(Color.parseColor(ink))
         shell.setOnApplyWindowInsetsListener { v, i ->
@@ -980,7 +1013,7 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER_VERTICAL
             addView(ImageView(this@MainActivity).apply { setImageResource(R.drawable.brand) },
                 LinearLayout.LayoutParams(dp(50),dp(42)).apply { marginEnd=dp(10) })
-            addView(label("MySuccess PA", 19, "#FFFFFF").apply {
+            addView(label("MySuccess PA", 19, primaryTextHex).apply {
                 gravity = Gravity.START
                 setTypeface(android.graphics.Typeface.DEFAULT_BOLD)
             },LinearLayout.LayoutParams(0,-2,1f))
@@ -996,7 +1029,7 @@ class MainActivity : Activity() {
         tamilButton = action("தமிழ்") { choose(true) }
         for (b in listOf(english, tamilButton)) languages.addView(b, LinearLayout.LayoutParams(0,-2,1f))
         root.addView(languages, LinearLayout.LayoutParams(-1,-2).apply { setMargins(0,dp(8),0,dp(4)) })
-        stage = VoiceStage(this)
+        stage = VoiceStage(this,dark)
         mic = ImageButton(this).apply {
             setImageResource(R.drawable.mic)
             setOnClickListener {
@@ -1019,8 +1052,8 @@ class MainActivity : Activity() {
         }
         stage.addView(mic, FrameLayout.LayoutParams(dp(94),dp(94),Gravity.CENTER))
         root.addView(stage,-1,dp(150))
-        status = label("",17,"#FFFFFF").apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        status.background=shape("#172640",20)
+        status = label("",17,primaryTextHex).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        status.background=shape(if(dark) "#172640" else "#DFECFF",20)
         status.setPadding(dp(14),dp(10),dp(14),dp(10))
         status.textSize=15f
         root.addView(status,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
@@ -1107,7 +1140,7 @@ class MainActivity : Activity() {
         root.addView(personalTools,LinearLayout.LayoutParams(-1,-2).apply { topMargin = dp(6) })
         val panel = column().apply {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xFF1F3053.toInt(),0xFF121D37.toInt())).apply {
+                if(dark) intArrayOf(0xFF1F3053.toInt(),0xFF121D37.toInt()) else intArrayOf(Color.WHITE,0xFFF9FBFF.toInt())).apply {
                 cornerRadius=dp(22).toFloat()
                 setStroke(dp(1),0x476A87B9)
             }
@@ -1117,7 +1150,7 @@ class MainActivity : Activity() {
             letterSpacing=.16f
             gravity=Gravity.START
         },-1,-2)
-        transcript = label("",18,"#FFFFFF").apply {
+        transcript = label("",18,primaryTextHex).apply {
             gravity=Gravity.START
             minHeight = dp(36)
             setHintTextColor(Color.parseColor(muted))
@@ -1130,10 +1163,10 @@ class MainActivity : Activity() {
             setPadding(dp(12),0,dp(12),0)
         }
         panel.addView(heardButton,-1,-2)
-        reply = label("",17,"#FCE9BF").apply {
+        reply = label("",17,if(dark) "#FCE9BF" else "#183F6E").apply {
             visibility = View.GONE
             gravity=Gravity.START
-            background=shape("#263451",14)
+            background=shape(if(dark) "#263451" else "#E4F0FF",14)
             setPadding(dp(14),dp(12),dp(14),dp(12))
         }
         panel.addView(reply,-1,-2)
@@ -1311,7 +1344,7 @@ class MainActivity : Activity() {
         finishingSpeech = false
         stage.volume(0f)
         mic.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            intArrayOf(Color.WHITE,Color.parseColor(mint),Color.parseColor("#CB9645"))).apply {
+            intArrayOf(Color.WHITE,Color.parseColor("#F6D58C"),Color.parseColor("#CB9645"))).apply {
             shape = GradientDrawable.OVAL
         }
         mic.contentDescription = "Start listening"

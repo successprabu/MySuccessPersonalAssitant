@@ -5,7 +5,7 @@ import android.graphics.*
 import android.widget.FrameLayout
 import kotlin.math.*
 
-class VoiceStage(ctx: Context) : FrameLayout(ctx) {
+class VoiceStage(ctx: Context,private val dark:Boolean) : FrameLayout(ctx) {
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val density = resources.displayMetrics.density
     private var glow: Shader? = null
@@ -19,7 +19,7 @@ class VoiceStage(ctx: Context) : FrameLayout(ctx) {
     override fun onSizeChanged(w: Int,h: Int,oldW: Int,oldH: Int) {
         ring=SweepGradient(w/2f,h/2f,intArrayOf(0xFFFADE9F.toInt(),0xFFAD7832.toInt(),0xFFFFEAC1.toInt(),0xFFFADE9F.toInt()),null)
         glow = RadialGradient(w/2f,h/2f,max(1f,h/2f),
-            intArrayOf(0xC08D681F.toInt(),0x804563AC.toInt(),0x00122245),
+            if(dark) intArrayOf(0xC08D681F.toInt(),0x804563AC.toInt(),0x00122245) else intArrayOf(0x806A90CA.toInt(),0x477AA8EF,0x00122245),
             floatArrayOf(0f,.68f,1f),Shader.TileMode.CLAMP)
     }
     override fun onDraw(c: Canvas) {
@@ -48,7 +48,7 @@ class VoiceStage(ctx: Context) : FrameLayout(ctx) {
         for (side in -1..1 step 2) for (i in 0..12) {
             val pos = x+side*(76+i*6)*density
             val half = (2+abs(sin(i*1.18f+level*4+phase))*(13-i)*(1+level*2))*density
-            pen.color = if (side < 0) 0xFFFFD688.toInt() else 0xFFF2C67D.toInt()
+            pen.color = if(!dark) 0xFF235B9A.toInt() else if (side < 0) 0xFFFFD688.toInt() else 0xFFF2C67D.toInt()
             pen.alpha = 240-i*15
             c.drawLine(pos,y-half,pos,y+half,pen)
         }

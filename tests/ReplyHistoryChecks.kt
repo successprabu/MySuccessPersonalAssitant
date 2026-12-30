@@ -1,0 +1,36 @@
+package com.mysuccessai.voice
+
+fun main() {
+    val profile=ReplyProfile(Tone.PROFESSIONAL)
+    check(profile.languageFor("Hello")==ReplyLanguage.ENGLISH)
+    check(profile.languageFor("Vanakkam! Eppadi iruka?")==ReplyLanguage.TANGLISH)
+    check(profile.languageFor("வணக்கம்")==ReplyLanguage.TAMIL)
+    check(ContextReply.validate("Hello","வணக்கம்!",profile.copy(language=ReplyLanguage.TAMIL))!=null)
+    check(ContextReply.validate("Hi","Kandippa panren",profile)==null)
+    val first=ChatKey("com.whatsapp",0,"a","Team")
+    val second=first.copy(shortcut="b")
+    val rules=AwayReplies()
+    val rule=AwayReplies.Rule(first,"AI",0,true,profile)
+    check(rules.arm(rule) && rules.arm(rule.copy(chat=second)))
+    val memory=rules.current(first)!!.history
+    memory.record(0,"OTP 123456")
+    memory.record(0,"panam")
+    check(memory.context(1).isEmpty())
+    memory.record(1,"Our event went well")
+    memory.record(2,"Wonderful news!",true)
+    check(memory.repeated(3,"Wonderful news."))
+    check(!memory.repeated(3,"Welcome home"))
+    check(rules.current(second)!!.history.context(3).isEmpty())
+    val prompt=ContextReply.prompt("Thanks",profile,memory.context(3))
+    check("professional" in prompt && "event went well" in prompt)
+    check("event went well" !in ContextReply.prompt("Thanks",profile.copy(memory=false),memory.context(3)))
+    repeat(20) { memory.record(10L+it,"Greeting $it") }
+    check(memory.context(30).size==12)
+    check(memory.context(1800030).isEmpty())
+    memory.record(1900000,"Hi")
+    check(rules.arm(rule))
+    check(rules.current(first)!!.history.context(1900001).isEmpty())
+    rules.clear()
+    check(rules.active().isEmpty())
+    println("Phase 28 reply history checks passed")
+}
