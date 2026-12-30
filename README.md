@@ -1,8 +1,8 @@
 # MySuccess PA · Phase 25
 
-Android 8+ • Kotlin • SDK 35 • version 3.3.1 preview
+Android 8+ • Kotlin • SDK 35 • version 3.3.2 preview
 
-Install over the signed 3.3 preview. No new Android permissions.
+Install over the signed 3.3.1 preview. No new Android permissions.
 
 Morning, evening, weekly and inbox briefings skip empty categories. Home hides zero-count cards when connected. Open Inbox to reach all categories.
 
@@ -139,6 +139,8 @@ Run the following from the repository root with Kotlin 2.1 and the JSON jar.
 
 ## On this phone
 
+**Tamil recognition.** Stop Hands-free, choose தமிழ் in Voice, then open Setup → Offline voice check & packs. Check offline support (Android 13+), request an available pack and test “மணி என்ன”. Android 14+ can report download progress. Error 12 means unsupported and 13 means unavailable. If the provider lacks Tamil, try a different speech service or manually disable Require on-device speech in Privacy if online recognition is acceptable. Language retries never change this preference.
+
 **Speech.** Select Phone commands, enable commands and disable laptop interpretation. In Privacy turn on Require on-device speech, Tanglish and longer pauses. Select English or Tamil as the primary language. Android 12+ needs an on-device provider. Android 14+ providers may switch between en-IN and ta-IN with both packs. Timing, switching and hints depend on the provider. Offline AI describes inference. The microphone can still use network recognition unless on-device speech is required.
 
 Stop Hands-free. Open Tools → On this phone → Offline voice check & packs. Grant microphone access first. Request each language pack individually on Android 13+ if needed. A request does not prove installation. Test in airplane mode. Try “Call Mercy Prabu”, “Wi-Fi settings open pannu” and “வாட்ஸ்அப் ஓபன் பண்ணு”. The test listener only compares words, including duplicates, and never dispatches actions. Outside the test, leave direct calls off during trials. Turn on Phone conversation under Hands-free and optionally select 16 follow-ups in Privacy. Wait for Listening between turns. Stop with “End conversation”.
@@ -238,7 +240,7 @@ Inbox also has an Inbox briefing button. If the notification changed or expired,
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules,ConversationRules,MemoryRules}.kt tests/ConversationChecks.kt -cp json-20240303.jar -include-runtime -d conversation-checks.jar
     java -cp conversation-checks.jar:json-20240303.jar com.mysuccessai.voice.ConversationChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.3.2.apk
 
 On the target phone compare typed and spoken settings commands, a mid-sentence pause, duplicate contacts, declined confirmation, expired messages, screen locking and background noise.
 
@@ -278,7 +280,7 @@ For search dictation, focus an empty search box, say “Hey Success control”, 
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,WakeRules,DeviceRules}.kt tests/DeviceChecks.kt -cp json-20240303.jar -include-runtime -d device.jar
     java -cp device.jar:json-20240303.jar com.mysuccessai.voice.DeviceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.3.2.apk
 
 On device, verify with USB disconnected. Check both approved and unapproved apps, changing windows during a command, locked screen, noisy-room recognition, duplicate names, rejecting a proposed match, English and Tamil packs, calls with a consenting contact, headset and media playback. Disable both accessibility services if no longer needed.
 
@@ -314,7 +316,7 @@ Run with port 11434 free on a development machine. The test starts a temporary m
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Conversation,SessionPolicy,MessageRules,IntentPlanner}.kt tests/IntentChecks.kt -cp json-20240303.jar -include-runtime -d intents.jar
     java -cp intents.jar:json-20240303.jar com.mysuccessai.voice.IntentChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.3.2.apk
 
 ## MySuccess PA 2.0 preview · Phases 11–13
 
@@ -339,7 +341,7 @@ Home shows the date and greeting. Optional counts cover captured new message and
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{ContactMatch,SessionPolicy,Conversation}.kt tests/VoiceChecks.kt -cp json-20240303.jar -include-runtime -d voice.jar
     java -cp voice.jar:json-20240303.jar com.mysuccessai.voice.VoiceChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.3.2.apk
 
 Before relying on direct calling, test with direct calls off first. Check a misheard name, ambiguous contacts, cancellation, silence, a locked screen, assistant return from another app, three follow-ups and a Bluetooth headset. Test Android text scaling and navigation on the target device.
 
@@ -381,7 +383,7 @@ Run the existing suites below, plus the following command from the repository ro
 
     kotlinc app/src/main/java/com/mysuccessai/voice/{Commands,Conversation,SessionPolicy,MessageRules,AssistantRules,DirectCalls}.kt tests/Phase10Checks.kt -cp json-20240303.jar -include-runtime -d assistant.jar
     java -cp assistant.jar:json-20240303.jar com.mysuccessai.voice.Phase10ChecksKt
-    python3 tools/verify_release.py MySuccess-PA-3.3.1.apk
+    python3 tools/verify_release.py MySuccess-PA-3.3.2.apk
 
 On a device, verify cancellation, duplicate names, default SIM and ask-every-time behavior. Check locked navigation rejection, denied permissions, readout with Speak off, notification expiry before send, YouTube fallback and Android text sizing. No assistance service is needed for normal foreground commands.
 
@@ -395,7 +397,7 @@ On a device, verify cancellation, duplicate names, default SIM and ask-every-tim
 
 ### Preview verification
 
-With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.3.1.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
+With Android SDK build-tools 35 on PATH run `python3 tools/verify_release.py MySuccess-PA-3.3.2.apk`. The verifier checks the private preview signer, package metadata, permissions, alignment, bundled native libraries and model. Run Phase9Checks.kt using the Phase 8 test command below with Phase9Checks in place of WakeChecks.
 
 Before wider distribution test upgrade and saved reminders, English and Tamil speech, airplane mode with offline recognition, five-minute expiry, incoming calls, Bluetooth handover, screen lock and notification Stop. Compare equal 15-minute sessions for battery drain and missed or false wakes. Review production signing, privacy disclosures, permissions and device compatibility before store submission.
 

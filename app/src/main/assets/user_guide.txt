@@ -50,6 +50,7 @@ For private files, open Tools → On this phone. Import a text document you trus
 Laptop and cloud modes can send requests outside the phone. Check the mode on Home before speaking. Review AI suggestions before acting on them.
 
 # Improve voice recognition
+For Tamil, stop Hands-free and choose தமிழ் on Voice. Open Setup → Offline voice check & packs. Tap Check offline support. If available, tap Get pack. Tap Test and say “மணி என்ன”.
 If words are missing, wait for Listening and speak a complete phrase. Test with the phone microphone in a quiet room before trying a headset.
 Check the language on Voice. For offline recognition, check Setup → On-device speech and install an available language pack. Support varies by phone.
 If a command still fails, try it in Type / edit. If typing works, check microphone access in Android Settings and retry with the correct language.

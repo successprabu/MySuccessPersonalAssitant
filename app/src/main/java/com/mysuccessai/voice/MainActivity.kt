@@ -571,7 +571,8 @@ class MainActivity : Activity() {
         move(directSwitch,preferences)
         preferences.addView(action("Screen controls • Choose apps") { ScreenControl.configure(this) },-1,-2)
         preferences.addView(label("Enable Screen controls in Accessibility. Say “Hey Success list controls” in a selected app. Say “Hey Success control”, wait for the beep and say “tap Search”.",14,muted),-1,-2)
-        preferences.addView(action("On-device speech • Language packs") {
+        preferences.addView(action("Offline voice check & packs") { openVoiceLab() },-1,-2)
+        preferences.addView(action("Android speech settings") {
             runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
                 .onFailure { status.text="Open speech settings on your phone." }
         },-1,-2)
@@ -1114,11 +1115,32 @@ class MainActivity : Activity() {
         status.text = message
     }
 
-    private fun listen() {
+    private fun speechHelp(code:Int,offline:Boolean) {
+        if(isFinishing || isDestroyed || !hasWindowFocus()) return
+        val lang=if(tamil) "Tamil" else "English"
+        val explanation=SpeechLanguages.reason(code,lang,offline)
+        android.app.AlertDialog.Builder(this).setTitle("$lang speech")
+            .setMessage(explanation+"\n\n"+if(offline)
+                "Offline-only is still on. If your phone has no pack, you can turn off Require on-device speech in Privacy. Android may then process audio online."
+                else "Check the Android speech service or try an offline pack. You can still use Type / edit.")
+            .setPositiveButton("Check packs") { _,_ -> openVoiceLab() }
+            .setNeutralButton("Privacy") { _,_ -> privacy() }
+            .setNegativeButton("Close",null).show()
+    }
+
+    private fun openVoiceLab() {
+        if(WakeService.current!=null) Toast.makeText(this,"Stop Hands-free before testing.",Toast.LENGTH_LONG).show()
+        else if(engine==null && !localAI.busy) localAI.lab.open()
+    }
+
+    private fun listen(attempt:Int=0) {
         if (localAI.busy) { status.text="Wait for local processing"; return }
         val started=android.os.SystemClock.elapsedRealtime()
         if (engine != null) return
         val offline = prefs.getBoolean("offlineSpeech",false)
+        val mixed=offline && android.os.Build.VERSION.SDK_INT>=34 && prefs.getBoolean("mixed",false) && phoneReady() && !confirming
+        val languages=SpeechLanguages.attempts(tamil,mixed)
+        val tag=languages.getOrNull(attempt) ?: return finishSession("Select a language and retry.")
         if (offline && (android.os.Build.VERSION.SDK_INT < 31 || !SpeechRecognizer.isOnDeviceRecognitionAvailable(this))) {
             hands.reset()
             status.text = "On-device recognition unavailable. Type or change Privacy settings."
@@ -1189,6 +1211,15 @@ class MainActivity : Activity() {
                 }
                 override fun onError(code: Int) {
                     if (engine !== session) return
+                    val languageError=code==12 || code==13
+                    if(languageError && !confirming && !finishingSpeech && attempt<languages.lastIndex) {
+                        // Keep the same privacy mode and wake session. Ignore any stale callbacks.
+                        engine=null
+                        session.destroy()
+                        mic.removeCallbacks(timeout)
+                        listen(attempt+1)
+                        return
+                    }
                     localAI.sample(started,false)
                     val retry=!confirming && code in setOf(3,6,7,8) && mode==Mode.PHONE && commands.isChecked
                     finishSession(when(code) {
@@ -1196,9 +1227,10 @@ class MainActivity : Activity() {
                         3,8 -> "Microphone or speech service busy. Try again."
                         6,7 -> "No speech recognized. Tap and try again."
                         9 -> "Check microphone permissions."
-                        12,13 -> "Language unavailable. Check speech language packs."
+                        12,13 -> SpeechLanguages.reason(code,if(tamil) "Tamil" else "English",offline)
                         else -> "Speech service error ($code). Tap to retry."
                     })
+                    if(languageError) speechHelp(code,offline)
                     if (retry) hands.retryOnce()
                 }
                 override fun onBeginningOfSpeech() {}
@@ -1208,15 +1240,15 @@ class MainActivity : Activity() {
             })
             session.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (tamil) "ta-IN" else "en-IN")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE,tag)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,8)
                 if (!confirming && phoneReady()) {
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1600L)
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,1100L)
                     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS,1800L)
                 }
-                if (!confirming && phoneReady()) SpeechProfile.configure(this,prefs,offline)
-                if (android.os.Build.VERSION.SDK_INT>=33 && offline && mode==Mode.PHONE && commands.isChecked && !confirming) {
+                if (!confirming && phoneReady()) SpeechProfile.configure(this,prefs,offline && attempt==0)
+                if (attempt==0 && android.os.Build.VERSION.SDK_INT>=33 && offline && mode==Mode.PHONE && commands.isChecked && !confirming) {
                     val phrases=if (checkSelfPermission(Manifest.permission.READ_CONTACTS)==PackageManager.PERMISSION_GRANTED)
                         hints else hints.filter { it.startsWith("open ") }
                     putStringArrayListExtra(RecognizerIntent.EXTRA_BIASING_STRINGS,ArrayList(listOf("Open Bluetooth settings","Open Wi-Fi settings","Inbox briefing","Read the first one","Ask my files","Ask offline","Plan my day","என் நாள்","வாட்ஸ்அப் ஓபன் பண்ணு")+phrases))

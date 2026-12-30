@@ -4,7 +4,7 @@ Read this first. Open only the relevant files below. Search README.md by heading
 
 ## Purpose and current state
 
-Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.3.1 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
+Android voice assistant for daily personal use. Help the owner manage calls, messages, email, schedules and phone controls with fewer touches. Validate on one phone before product launch. Version 3.3.2 preview covers phases 1–25. Preview ID is `com.mysuccessai.voice.preview`. Preserve upgrade compatibility and user data.
 
 ## Where to work
 
@@ -49,6 +49,8 @@ Keep parsing logic independently testable. Run affected standalone `tests/*Check
 My day combines morning, evening and weekly plans with calls, mail and editable task proposals from live previews. Preserve explicit review, ephemeral dismissal and legacy vault decoding. Repeats advance on completion. Scheduled prompts use MemoryAlarm. Context checks run in foreground only. Approximate location is optional and the saved area is encrypted. Run PlannerChecks and see README → My day for phone tests.
 
 ## Phase 19
+
+SpeechLanguages controls bounded locale retries on errors 12 and 13. Keep offline mode and selected language unchanged. Never retry a confirmation. VoiceLab tests a single language without Tanglish. Run SpeechLanguageChecks.
 
 Android on-device recognition and optional Tamil/English switching depend on provider packs. VoiceLab never dispatches commands. OnPhone routes explicit local questions before external AI. Keep encrypted document copies separate from personal memory. BM25 returns excerpts without a model. MediaPipe CPU runs imported or downloaded .task files. Never forward private context or execute generated text. Follow-ups expire after two minutes or pause. Run PrivateChecks. See README → On this phone for setup. OPPO CPH2729 (8 GB) trials still needed for model compatibility, latency, missed words, false wakes, battery and heat.
 
