@@ -86,12 +86,12 @@ object MessageFeed {
         items[item.key] = item
         if (items.size > 80) items.values.minByOrNull { it.time }?.let { remove(it.key) }
         val chat=item.chatKey
-        if(!repeated && chat!=null && current(item) && CallListener.connected &&
+        if(chat!=null && current(item) && CallListener.connected &&
             !ctx.getSystemService(KeyguardManager::class.java).isDeviceLocked) {
-            val response=away.take(chat,last?.getLong("time",0L) ?: 0L,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime())
+            val response=away.take(chat,last?.getLong("time",0L) ?: 0L,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime(),sender.toString())
             if(response!=null) {
                 val sent=send(ctx,item,response)
-                android.widget.Toast.makeText(ctx,if(sent) "Auto-reply handed to WhatsApp" else "Auto-reply failed. Rule switched off.",android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(ctx,if(sent) "Auto-reply handed to WhatsApp" else "Auto-reply failed for this message.",android.widget.Toast.LENGTH_SHORT).show()
                 if(sent) return
             }
         }

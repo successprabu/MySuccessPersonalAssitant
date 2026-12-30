@@ -443,7 +443,25 @@ class WakeService : Service() {
                     val text=ChatRules.draft(words)
                     if(text==null) finish("Dictation cancelled or no words heard.")
                     else if(drafting && running && unlocked() && !inCall() && ScreenControl.active===service &&
-                        service.draft(target,name,text)) finish("Draft ready. Review it and tap Send in WhatsApp.")
+                        service.draft(target,name,text)) {
+                        val kept="Not sent. Check your draft in WhatsApp."
+                        val prompt="Review draft. Say Send message to send, or Cancel to keep it."
+                        update(prompt)
+                        handler.postDelayed({
+                            if(drafting && running && unlocked() && !inCall() && ScreenControl.active===service &&
+                                service.target()==target) {
+                                val listening=localControl.recognize(true,{
+                                    android.widget.Toast.makeText(this,prompt,android.widget.Toast.LENGTH_LONG).show()
+                                }) { answer ->
+                                    if(ChatRules.confirmSend(answer) && drafting && running && unlocked() && !inCall() &&
+                                        ScreenControl.active===service && service.draft(target,name,text,send=true))
+                                        finish("Send requested in WhatsApp.")
+                                    else finish(kept)
+                                }
+                                if(!listening) finish(kept)
+                            } else finish(kept)
+                        },650)
+                    }
                     else finish(fallback)
                 }
             }.getOrDefault(false)

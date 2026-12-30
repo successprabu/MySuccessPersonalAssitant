@@ -84,7 +84,7 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
     private fun replySettings() {
         if(!unlocked()) return
         if(!CallListener.connected) return access()
-        val rules=MessageFeed.away.active(android.os.SystemClock.elapsedRealtime())
+        val rules=MessageFeed.away.active()
         val list=MessageFeed.rows(InboxView.WHATSAPP).filter { it.chatKey!=null && it.reply!=null }
             .distinctBy { it.chatKey }
         val entries=rules.map { "Turn off · "+it.chat.title }+
@@ -93,7 +93,7 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
             dialog("WhatsApp auto-reply").setMessage("Wait for a new message from the person or group. Keep its notification. WhatsApp must provide a conversation ID and Reply action.").display()
             return
         }
-        choose("WhatsApp · reply once",entries) { i ->
+        choose("WhatsApp · allowed chats",entries) { i ->
             if(!unlocked()) return@choose
             if(i<rules.size) {
                 MessageFeed.away.remove(rules[i].chat)
@@ -117,11 +117,11 @@ class Messages(private val host: Activity, private val tamil: () -> Boolean,
                     toast("Enter a reply without sensitive information.")
                     return@setPositiveButton
                 }
-                dialog("Enable automatic reply?").setMessage("${item.source} · ${chat.title}\n\n$body\n\nSend this once without asking again on the next eligible message within one hour while unlocked. In a group everyone can see it. Clearing previews or stopping the app cancels this rule.")
-                    .setPositiveButton("Enable once") { _,_ ->
+                dialog("Enable automatic reply?").setMessage("${item.source} · ${chat.title}\n\n$body\n\nSend this automatically for each new eligible message in this chat while unlocked until turned off. Rapid exchanges are limited to six replies in 30 seconds. In a group everyone can see it. Clearing previews or stopping the app cancels this rule.")
+                    .setPositiveButton("Allow this chat") { _,_ ->
                         if(valid(item) && prefs.getBoolean("enabled",false) && CallListener.connected) {
-                            val ok=MessageFeed.away.arm(AwayReplies.Rule(chat,body,System.currentTimeMillis(),android.os.SystemClock.elapsedRealtime()))
-                            toast(if(ok) "Auto-reply enabled for one hour" else "Could not enable. Maximum 12 chats.")
+                            val ok=MessageFeed.away.arm(AwayReplies.Rule(chat,body,System.currentTimeMillis()))
+                            toast(if(ok) "Auto-reply enabled for this chat" else "Could not enable. Maximum 12 chats.")
                         }
                     }.display()
             }.display()

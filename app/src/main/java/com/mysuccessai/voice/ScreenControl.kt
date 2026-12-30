@@ -22,7 +22,7 @@ class ScreenControl : AccessibilityService() {
         fun permits(ctx:Context,pkg:String)=pkg!=ctx.packageName && !excluded(pkg) && pkg in allowed(ctx)
         fun configure(host:Activity) {
             AlertDialog.Builder(host).setTitle("Optional in-app voice controls")
-                .setMessage("Android accessibility access allows this service to inspect visible screen content and operate controls. Choose ordinary media or messaging apps only. Leave banking and sensitive apps unchecked. During hands-free, a reviewed workflow or voice shortcut can scroll, tap supported navigation labels or enter a search in a selected app. After a confirmed WhatsApp chat request, one dictated draft can fill the matching empty chat box. You tap Send. Nearby voices may trigger actions. Screen contents stay on the phone. Uncheck all apps or disable Screen controls in Accessibility to stop.")
+                .setMessage("Android accessibility access allows this service to inspect visible screen content and operate controls. Choose ordinary media or messaging apps only. Leave banking and sensitive apps unchecked. During hands-free, a reviewed workflow or voice shortcut can scroll, tap supported navigation labels or enter a search in a selected app. After a confirmed WhatsApp chat request, one dictated draft can fill the matching empty chat box. Say Send message after reviewing it to send. Nearby voices may trigger actions. Screen contents stay on the phone. Uncheck all apps or disable Screen controls in Accessibility to stop.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Choose apps") { _,_ ->
                     val pm=host.packageManager
                     val entries=pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0)
@@ -61,7 +61,7 @@ class ScreenControl : AccessibilityService() {
         return Target(pkg,root.windowId)
     }
     // A confirmed contact is necessary even when the same WhatsApp window is reused.
-    fun draft(target:Target,name:String,text:String?=null):Boolean=runCatching {
+    fun draft(target:Target,name:String,text:String?=null,send:Boolean=false):Boolean=runCatching {
         if(target.pkg !in setOf("com.whatsapp","com.whatsapp.w4b") || this.target()!=target) return false
         val root=rootInActiveWindow ?: return false
         val prefix=target.pkg+":id/"
@@ -71,6 +71,15 @@ class ScreenControl : AccessibilityService() {
         val title=visible("conversation_contact_name") ?: visible("conversation_contact") ?: return false
         if(!ChatRules.sameTitle(name,title.text?.toString())) return false
         val field=visible("entry") ?: return false
+        if(send) {
+            if(text.isNullOrBlank() || !field.isEditable || field.isPassword || field.isShowingHintText ||
+                field.text?.toString()!=text) return false
+            val button=visible("send") ?: return false
+            if(this.target()!=target || !title.refresh() || !ChatRules.sameTitle(name,title.text?.toString()) ||
+                !field.refresh() || field.text?.toString()!=text || !button.refresh() ||
+                !button.isVisibleToUser || !button.isEnabled || !button.isClickable) return false
+            return button.performAction(Node.ACTION_CLICK)
+        }
         if(!field.isEditable || !field.isEnabled || field.isPassword ||
             (!field.isShowingHintText && !field.text.isNullOrBlank())) return false
         if(text==null) return true
