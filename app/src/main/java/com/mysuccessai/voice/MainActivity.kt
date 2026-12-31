@@ -31,6 +31,16 @@ class MainActivity : Activity() {
         dropPrompt()
         hands.stopped(reason)
     }
+    private val proactive by lazy {
+        Proactive(this,personal,{ key ->
+            when(key) {
+                Focus.CALLS -> calls.dashboard()
+                Focus.MESSAGES -> messages.show(InboxView.ALL)
+                Focus.DATES -> personal.dates()
+                Focus.WORK -> personal.planner()
+            }
+        },{ secretary.open(Desk.NEXT) })
+    }
     private val taskAgent by lazy {
         TaskAgent(this,{ showPage(1); clear.isEnabled=true; privateAnswer(it) }) { prompt,run ->
             askChoice(prompt,1,explicitYes=true) { run() }
@@ -658,6 +668,10 @@ class MainActivity : Activity() {
     private fun respond(raw: String, alternatives: List<String> = emptyList(), appAlternatives: List<String> = emptyList(), uncertain:Boolean=false) {
         if (mode==Mode.PHONE && !commands.isChecked) return
         if(phoneReady() && Workflows.progress()==null) {
+            when(Dialogue.clean(raw)) {
+                "proactive secretary","open proactive secretary","secretary settings" -> return proactive.menu()
+                "review personal alerts","what needs my attention","what needs my attention today" -> return proactive.review()
+            }
             if(taskAgent.handle(raw)) return
             if(Dialogue.clean(raw) in setOf("show my preferences","open personal learning","what have you learned")) return learningMenu()
             if(usualContact(raw)) return
@@ -940,6 +954,13 @@ class MainActivity : Activity() {
                 minHeight=dp(62)
             },LinearLayout.LayoutParams(0,-1,1f).apply { setMargins(dp(3),0,dp(3),0) })
         }
+        catalog.addView(action("Proactive secretary") {
+            if(engine==null && confirmation==null && !localAI.busy) {
+                hands.reset()
+                stopReply()
+                proactive.menu()
+            }
+        },-1,-2)
         catalog.addView(action("Multi-step assistant") {
             if(engine==null && confirmation==null && !localAI.busy) {
                 hands.reset()
@@ -1699,11 +1720,12 @@ class MainActivity : Activity() {
         super.onPostResume()
         val data = intent.data ?: return
         if (!MemoryStore(this).accepts(intent)) return
-        if (data.scheme != "pa" || data.schemeSpecificPart !in (71..83).map { "memory/$it" }) return
+        if (data.scheme != "pa" || data.schemeSpecificPart !in (71..84).map { "memory/$it" }) return
         intent.data = null
         if (getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) return
         stopReply()
         when (data.schemeSpecificPart) {
+            "memory/84" -> proactive.review(true)
             "memory/83" -> life.bills()
             "memory/81" -> business.reminders()
             "memory/82" -> business.report(false)

@@ -325,7 +325,8 @@ class Personal(private val host: Activity, private val agenda: Agenda,
         speak(body.take(3500))
     }
 
-    fun routines() {
+    fun dates() { browse(rows().orEmpty().filter { it.kind.annual },true) }
+    fun routines(selected:Int?=null) {
         if (!unlocked()) return
         val ids=store.routines.keys.toList()
         val notes=mapOf(
@@ -335,11 +336,7 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             77 to "When Bluetooth audio is connected, prompt to review your day.",
             78 to "Save your current approximate location encrypted on this phone. Prompt to review tasks within 3 km using a recent location. Disabling deletes the saved area.",
             79 to "Check visible calendars for meetings starting within 30 minutes and prompt to review your plan.")
-        menu("Private routine prompts",ids.map { id ->
-            val state=if (!store.enabled(id)) "Off" else if (id in store.times) store.time(id).toString() else "On"
-            store.routines[id]+"  ·  "+state
-        }) { i ->
-            val id=ids[i]
+        fun configureRoutine(id:Int) {
             val active=store.enabled(id)
             val info=if (id>=77) " Checked while MySuccess PA is open, at most one alert per hour." else " Android may delay alerts."
             fun apply(on:Boolean,time:LocalTime?=null) {
@@ -359,6 +356,11 @@ class Personal(private val host: Activity, private val agenda: Agenda,
             } else if (!active) d.setPositiveButton("Enable") { _,_ -> apply(true) }
             d.display()
         }
+        if(selected!=null && selected in ids) return configureRoutine(selected)
+        menu("Private routine prompts",ids.map { id ->
+            val state=if (!store.enabled(id)) "Off" else if (id in store.times) store.time(id).toString() else "On"
+            store.routines[id]+"  ·  "+state
+        }) { i -> configureRoutine(ids[i]) }
     }
 
     fun brief(evening: Boolean) {
@@ -381,6 +383,12 @@ class Personal(private val host: Activity, private val agenda: Agenda,
                 (if (ta) "புதிய செய்திகள்" else "New message previews") to messages,
                 (if (ta) "முக்கிய மின்னஞ்சல்கள்" else "Priority mail") to important,
                 (if (ta) "தொடர் பணிகள்" else "Follow-ups") to follow))
+        val focus=store.focus()
+        if(focus.isNotEmpty()) {
+            val suggestions=Recommendations.collect(host,store,now,focus)
+            val picks=suggestions.values.mapNotNull { it.firstOrNull() }.take(3)
+            if(picks.isNotEmpty()) lines += (if(ta) "கவனிக்க வேண்டியவை" else "Suggested next steps")+"\n"+picks.joinToString("\n")
+        }
         val groups=pending.groupBy { PlannerRules.group(it,now) }
         val suggestions=Suggestions.rows(list)
         val finished=list.count { it.kind==Kind.TASK && it.completed?.toLocalDate()==now.toLocalDate() }

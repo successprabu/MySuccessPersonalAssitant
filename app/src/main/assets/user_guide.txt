@@ -12,6 +12,12 @@ Stop Hands-free. Open Home → Voice check → Calibrate Hey Success. Stay quiet
 In Voice, use Review speech to edit another interpretation before running it. Teach name saves an alias after review, for example “Messi Prabu means Mercy Prabhu”. Confidence appears only if Android supplies it.
 Try “WhatsApp la Mercy ku message anupu” or “WhatsApp la Mercy ku video call pannu”. Confirm the contact. Use Privacy for Tanglish and longer pauses. Mixed recognition needs compatible speech packs.
 
+# Proactive secretary
+Open Tools → Proactive secretary or say “Open proactive secretary”. Use Review now or “What needs my attention today?” to check available follow-ups without enabling alerts.
+Choose Follow-up alerts and select the categories you want. Tap Save and allow notifications. Checks run hourly from 8 AM to 8 PM local time. Each category can trigger a private prompt once per day. Android can delay alerts. Uncheck all categories and save to stop these prompts.
+Missed calls require two alerts from the same caller today or a frequent contact learned with permission. Unreviewed active message previews wait 15 minutes if important or one hour otherwise. PA cannot verify answers in other apps. Enable previews separately. Important dates include today and tomorrow. Work includes due tasks, follow-ups and priority mail.
+Set morning and evening times separately. Open the notification to review your briefing, including suggestions from enabled categories. Meeting preparation checks visible calendars while PA is open and unlocked. Allow calendar access, then enable the routine again. Use Prepare for next meeting for details.
+
 # Multi-step assistant
 Open Tools → Multi-step assistant → Example. Edit the steps and time, tap Review, then Run all. In Phone commands with Commands enabled, you can also say “Check my missed calls, read important WhatsApp messages, prepare a summary of my emails and remind me to call Mercy at 8 PM”. Confirm only after checking each step. Say Cancel to stop before execution.
 Combine 2–8 supported English steps using commas or “then”. Other choices include Read SMS and Show pending tasks. For reminders use “in 10 minutes” or “at 8 PM”. An unspecified date means the next occurrence. Read the date carefully.

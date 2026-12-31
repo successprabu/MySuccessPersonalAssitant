@@ -111,6 +111,7 @@ class MemoryStore(private val ctx: Context) {
         set(value) { configure(72,value); configure(73,value) }
     fun clearRoutines() {
         for (id in routines.keys) configure(id,false)
+        configureFocus(emptySet())
     }
     private val alarms get() = ctx.getSystemService(AlarmManager::class.java)
     private val notices get() = ctx.getSystemService(NotificationManager::class.java)
@@ -125,7 +126,33 @@ class MemoryStore(private val ctx: Context) {
         val at = time.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, maxOf(at,System.currentTimeMillis()+1000),op)
     }
+    internal fun focus()=Focus.entries.filter { prefs.getBoolean("focus."+it.name,false) }.toSet()
+    internal fun configureFocus(selected:Set<Focus>) {
+        val edit=prefs.edit().putBoolean("on84",selected.isNotEmpty())
+        for(key in Focus.entries) edit.putBoolean("focus."+key.name,key in selected)
+        edit.apply()
+        notices.cancel(84)
+        scheduleFocus()
+    }
+    private fun scheduleFocus() {
+        set(84,if(enabled(84)) ProactiveRules.next(LocalDateTime.now()) else null)
+    }
+    private fun checkFocus(now:LocalDateTime) {
+        scheduleFocus()
+        if(!enabled(84) || !ProactiveRules.daytime(now) || !notificationsReady()) return
+        val day=now.toLocalDate().toEpochDay()
+        val enabled=focus()
+        val seen=enabled.filter { prefs.getLong("shown."+it.name,-1)==day }.toSet()
+        val available=Recommendations.collect(ctx,this,now,enabled-seen)
+        val fresh=ProactiveRules.fresh(now,available.keys,enabled,seen)
+        if(fresh.isEmpty()) return
+        notifyReview(84)
+        val edit=prefs.edit()
+        for(key in fresh) edit.putLong("shown."+key.name,day)
+        edit.apply()
+    }
     fun schedule() {
+        scheduleFocus()
         scheduleBriefings()
         scheduleTasks(read())
         set(80,goals().mapNotNull { it.alarm }.minOrNull())
@@ -151,6 +178,7 @@ class MemoryStore(private val ctx: Context) {
     }
     fun fire(id: Int) {
         val now = LocalDateTime.now()
+        if (id==84) return checkFocus(now)
         if (id==83) {
             val old=household()
             val updated=old.fire(now)
@@ -192,7 +220,7 @@ class MemoryStore(private val ctx: Context) {
             if (now-prefs.getLong("last$id",0) in 0 until interval) return
             prefs.edit().putLong("last$id",now).apply()
         }
-        val title = if (id in times) routines.getValue(id) else "Personal reminder"
+        val title = if(id==84) "Follow-ups to review" else if (id in times) routines.getValue(id) else "Personal reminder"
         val launchId = prefs.getString("launch",null) ?: java.util.UUID.randomUUID().toString().also {
             prefs.edit().putString("launch",it).apply()
         }
@@ -210,6 +238,7 @@ class MemoryAlarm : BroadcastReceiver() {
         val store = MemoryStore(context)
         runCatching {
             when (intent.action) {
+                "personal.84" -> store.fire(84)
                 "personal.83" -> store.fire(83)
                 "personal.81" -> store.fire(81)
                 "personal.82" -> store.fire(82)
